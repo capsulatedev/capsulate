@@ -2,6 +2,13 @@
 
 All four packages share a version.
 
+## 0.7.1 (2026-11-14)
+
+- SDK: `runs.wait` asks again when the network drops a poll (a reset, or a gateway's 502, 503 or 504), a little later each time, until its deadline. The run lives on the server and goes on either way.
+- SDK: an id of `.` or `..` (or `%2e`) is refused with a `CapsulateError` before any request is sent.
+- MCP server: requires `@modelcontextprotocol/sdk` 1.32.2 or later (was 1.18.0). The tool list is unchanged.
+- The CLI and ai-tools depend on `@capsulate/sdk` ^0.7.1.
+
 ## 0.7.0 (2026-10-13)
 
 - Skills: learn once, repeat in minutes. A skill is what your AI learned about doing a job on a desktop, kept as an Agent Skills folder (`SKILL.md`) plus `capsulate/skill.json`: the environment it ran in, its inputs, its procedures (steps with parameters), the checks that prove it still works and the traps it ran into. `cap.skills` in the SDK (create, versions, approve, roll back, import and export a folder or zip, save a capsule as the skill's environment, rehearse in a fresh capsule, weekly rehearsals), `capsulate_skills` in the MCP server, `cap skill` in the CLI, and the same in ai-tools.

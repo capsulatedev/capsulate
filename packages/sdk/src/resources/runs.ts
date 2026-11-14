@@ -10,6 +10,7 @@
 //   }
 
 import type { ClientContext } from "../internal.js";
+import { CapsulateError } from "../errors.js";
 import type { Run, RunContinueInput, RunListOptions, RunStartInput } from "../types.js";
 import type { RunStep } from "../actions.js";
 
@@ -17,6 +18,9 @@ const enc = encodeURIComponent;
 
 const finished = (s: string) => s === "succeeded" || s === "failed" || s === "cancelled";
 const waiting = (s: string) => s === "needs_input" || s === "needs_help";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// A dropped request (status 0: a reset, a timeout) or a gateway's answer instead of the API's.
+const transient = (err: unknown) => err instanceof CapsulateError && [0, 502, 503, 504].includes(err.status);
 
 export class Runs {
   constructor(private readonly ctx: ClientContext) {}
@@ -41,14 +45,26 @@ export class Runs {
 
   /**
    * Wait until the run finishes or needs you (needs_input, needs_help), long-polling. onProgress sees the steps as
-   * they run. Gives up after timeoutMs (default 30 minutes) and returns the run as it is.
+   * they run. Gives up after timeoutMs (default 30 minutes) and returns the run as it is. The run lives on the
+   * server, so a poll the network drops (a reset, a gateway's 502, 503 or 504) is asked again, a little later each
+   * time, until the deadline; any other error is thrown.
    */
   async wait(runId: string, opts: { timeoutMs?: number; onProgress?: (run: Run) => void } = {}): Promise<Run> {
     const deadline = Date.now() + (opts.timeoutMs ?? 30 * 60_000);
     let after = -1;
     let full: Run | undefined;
+    let misses = 0;
     for (;;) {
-      const r = await this.get(runId, { waitMs: 25_000, after: after < 0 ? undefined : after });
+      let r: Run;
+      try {
+        r = await this.get(runId, { waitMs: 25_000, after: after < 0 ? undefined : after });
+        misses = 0;
+      } catch (err) {
+        if (!transient(err) || Date.now() >= deadline) throw err;
+        misses++;
+        await sleep(Math.min(500 * 2 ** (misses - 1), 8_000));
+        continue;
+      }
       if (full && r.steps) full = { ...r, steps: [...(full.steps ?? []), ...r.steps] };
       else full = r;
       if (r.steps?.length) opts.onProgress?.(r);

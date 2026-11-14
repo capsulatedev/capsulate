@@ -2,6 +2,10 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.7.1 (2026-11-14)
+
+- Takes `@capsulate/sdk` 0.7.1: `cap runs` keeps waiting when the network drops a poll, and an id of `.` or `..` is refused before any request is sent.
+
 ## 0.7.0 (2026-10-13)
 
 - `cap skill ...`: list, get, save, versions, approve, reject, rollback, import, export, environment, rehearse, weekly, run.

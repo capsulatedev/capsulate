@@ -14,7 +14,7 @@ export interface GlobalOpts {
   json?: boolean;
 }
 
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 
 export interface Resolved {
   client: Capsulate;

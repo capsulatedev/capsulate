@@ -159,6 +159,30 @@ test("runs.start sends the run; wait long-polls with after until the run needs y
   assert.deepEqual(calls[2]!.query, { waitMs: "25000", after: "2" });
 });
 
+test("runs.wait asks again when the network drops a poll, and throws other errors", async () => {
+  // A poll the network resets, then a gateway's 502, then the run as it ended: the run lives on the server, so the
+  // wait goes on and returns it.
+  const answers: Array<{ status?: number; body?: unknown } | "reset"> = [
+    "reset",
+    { status: 502, body: { error: "bad gateway" } },
+    { body: { ...runBase, status: "succeeded", done: 4 } },
+  ];
+  let polls = 0;
+  const fetchImpl = (async () => {
+    polls++;
+    const a = answers.shift();
+    if (a === "reset" || !a) throw new TypeError("fetch failed");
+    return new Response(JSON.stringify(a.body ?? {}), { status: a.status ?? 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const r = await cap.runs.wait("run_1");
+  assert.equal(r.status, "succeeded");
+  assert.equal(polls, 3);
+
+  const { cap: cap2 } = fakeApi([{ status: 404, body: { error: "no such run", code: "not_found" } }]);
+  await assert.rejects(() => cap2.runs.wait("run_x"), (e: unknown) => e instanceof CapsulateError && e.status === 404);
+});
+
 test("runs answer, retry, skip, fix, cancel and list post where they should", async () => {
   const { cap, calls } = fakeApi([{}, {}, {}, {}, {}, { body: { runs: [{ ...runBase, status: "succeeded" }] } }]);
   await cap.runs.answer("run_1", { hex: "#000000" });

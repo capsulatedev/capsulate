@@ -2,6 +2,12 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.7.1 (2026-11-14)
+
+- Takes `@capsulate/sdk` 0.7.1: waiting on a run survives a dropped poll, and an id of `.` or `..` is refused before any request is sent.
+- Requires `@modelcontextprotocol/sdk` 1.32.2 or later (was 1.18.0). The tool list is unchanged.
+- `test/stdio.test.mjs`: a stdio test of the built server (handshake, tool list, bad input, missing key).
+
 ## 0.7.0 (2026-10-13)
 
 - `capsulate_skills`: the team's skills (list, get, save, versions, approve, environment, rehearse, weekly). `capsulate_skill_run` runs a skill's procedure in the background and answers its questions; `capsulate_inbox` lists what waits.

@@ -2,6 +2,11 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.7.1 (2026-11-14)
+
+- `runs.wait` asks again when the network drops a poll (a reset, or a gateway's 502, 503 or 504), a little later each time, until its deadline: the run lives on the server and goes on either way. Other errors are thrown as before.
+- An id of `.` or `..` (or `%2e`) is refused with a `CapsulateError` before any request is sent. Such an id passed `encodeURIComponent` unchanged and the URL parser climbed a level, so `capsules.snapshots.delete(id, "..")` reached `DELETE /sessions/{id}`, which destroys the capsule.
+
 ## 0.7.0 (2026-10-13)
 
 - Skills: `cap.skills` (create, versions, approve, reject, roll back, import and export a folder or zip, save a capsule as a skill's environment, rehearse, weekly rehearsals). A skill is an Agent Skills folder (`SKILL.md`) plus `capsulate/skill.json`: its environment, inputs, procedures, checks and traps.

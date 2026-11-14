@@ -68,6 +68,16 @@ export class Http {
   }
 
   async request<T>(method: string, path: string, opts: RequestOptions = {}): Promise<T> {
+    // An id of "." or ".." survives encodeURIComponent, and the URL parser resolves it (and its
+    // %2e spellings) as a dot segment: snapshots.delete(id, "..") would become DELETE /sessions/{id}/,
+    // the route that destroys the capsule. Refuse such a path before anything is sent.
+    const pathname = path.split(/[?#]/, 1)[0] ?? "";
+    if (pathname.split("/").some((s) => /^(\.|%2e){1,2}$/i.test(s))) {
+      throw new CapsulateError(`Refusing ${method} ${path}: an id may not be "." or ".."`, {
+        status: 0,
+        request: { method, path },
+      });
+    }
     const url = this.url(path, opts.query);
     const headers: Record<string, string> = {
       Accept: "application/json",
