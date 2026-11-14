@@ -17,3 +17,4 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: node apps/cli/dist/index.js --version
+      - run: npm test   # SDK tests, the MCP stdio test and the GitHub Action test, all offline (needs bash, curl, jq)
