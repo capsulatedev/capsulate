@@ -36,6 +36,32 @@ console.log(await c.readFileText("/workspace/app.py"));
 await c.destroy();
 ```
 
+A headless capsule comes from a warm pool: on production it answers its first command 0.46 s after the
+launch call at the median (December 2026, measured from Türkiye), a Linux desktop 1.1 s.
+
+## Launch options (0.8.0)
+
+```ts
+// Network allowlist: the capsule opens connections only to these IPv4 addresses, CIDR ranges and domain
+// names, and resolves only the listed names. `{ allow: [] }` takes it off the internet.
+const sandbox = await cap.capsules.launch({
+  template: "ubuntu-22.04-headless",
+  size: "1c2g",
+  egress: { allow: ["pypi.org", "*.pythonhosted.org", "203.0.113.0/24"] },
+});
+console.log(sandbox.data.egress); // { allow: [...] }
+
+// A persistent computer: no time limit; it sleeps after `idleMinutes` without use (5 to 1440, default 15)
+// and the next call wakes it with its files, apps and sign-ins. Linux only, for teams with persistent
+// computers switched on (otherwise 403).
+const box = await cap.capsules.launch({ template: "ubuntu-22.04-headless", size: "1c2g", persistent: true, idleMinutes: 30 });
+```
+
+`waitFor` (`"exec"` or `"ssh"`) and `Capsule.ready` are for exec-ready launches (decision 68): a plain
+headless launch may answer as soon as commands and files work while its SSH login finishes in the
+background, and `ready` says what is still finishing. `waitFor: "ssh"` waits for SSH. Until the API runs
+exec-ready launches it ignores `waitFor` and `ready` is absent. See `CHANGELOG.md`.
+
 ## Authentication
 
 | Credential | How to get it | Good for |
@@ -51,6 +77,10 @@ new Capsulate({ token: "<jwt>", baseUrl: "…" });    // interactive
 Environment fallbacks: `CAPSULATE_API_KEY`, `CAPSULATE_TOKEN`, `CAPSULATE_BASE_URL`,
 `CAPSULATE_TEAM_ID`.
 
+The base URL must be `https://`, or `http://` on `localhost`, `127.0.0.0/8` or `::1`, so your key
+never crosses the network unencrypted. To allow plain `http://` elsewhere, pass
+`allowInsecureBaseUrl: true` or set `CAPSULATE_ALLOW_INSECURE_BASE_URL=1`.
+
 ## What's available
 
 - **Capsules**: `create` / `launch` / `list` / `history` / `get` / `destroy` / `suspend` / `resume`
@@ -59,7 +89,9 @@ Environment fallbacks: `CAPSULATE_API_KEY`, `CAPSULATE_TOKEN`, `CAPSULATE_BASE_U
   - Each input verb takes optional `{ screenshot: true, screenshotDelayMs }` to capture the
     resulting frame in the same call (act→observe): `await c.click(x, y, { screenshot: true, screenshotDelayMs: 300 })`
     returns the post-action screenshot on `result.screenshot`. The delay lets the UI settle first.
-- **Recordings**: `recordings.{list,start,stop,status,download}`
+- **Recordings**: `recordings.{list,start,stop,status,download}`; team-wide `cap.recordings.{list,delete,policy}`
+- **Results**: `capsule.result()` / `capsules.result(id)`: each step with its check, the verdict, the recording
+  and the skill runs of a run; `Capsule.resultUrl` is the page a person opens
 - **Snapshots**: `snapshots.{list,create,delete}` (+ restore via `capsules.create({ snapshot })`)
 - **Volumes**: `volumes.{create,list,get,delete,attach,detach}`
 - **Templates / Bundles / Catalog**: `templates.list`, `bundles.list`, `catalog.list`

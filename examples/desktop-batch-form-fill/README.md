@@ -102,27 +102,26 @@ direct way to set its text, so the text is typed or pasted, which takes a few se
 
 ## Expected cost
 
-Linux, size `2c4g` (Standard) at 0.4 credits per minute. The capsule is alive for under 20
+Linux, size `2c4g` (Standard) at 16 credits an hour. The capsule is alive for under 20
 seconds, so budget a quarter of a minute:
 
 ```
-0.4 credits/minute x 0.25 minutes alive = 0.1 credits = 0.001 USD
+16 credits/hour x 0.25 minutes alive = about 0.07 credits = about 0.0007 USD
 ```
 
-The 1,000 welcome credits cover this run about 10,000 times (1,000 / 0.1).
+The 1,000 welcome credits cover this run about 15,000 times (1,000 / 0.067).
 
 Windows is an evaluation build for invited testers and is not billed. Once it is licensed it is
 planned at about 0.08 USD per vCPU-hour on top of the Linux rate:
 
 ```
-Linux rate for 2c4g                    0.24 USD/hour
+Linux rate for 2c4g                    0.16 USD/hour
 Windows premium, 2 vCPU x 0.08 USD     0.16 USD/hour
-                                total  0.40 USD/hour = 40 credits/hour, about 0.67 credits/minute
-0.67 credits/minute x 1 minute alive = about 0.67 credits = about 0.007 USD
+                                total  0.32 USD/hour = 32 credits/hour, about 0.53 credits/minute
+0.53 credits/minute x 1 minute alive = about 0.53 credits = about 0.005 USD
 ```
 
 The browser calls, element actions and the screen read are free: you pay for the machine's time.
-Nothing is billed during the beta.
 
 A free account runs one capsule at a time, Linux only. If a launch answers `403` with code
 `policy_denied`, the program says so; `npx @capsulate/cli capsule list` shows what is running.

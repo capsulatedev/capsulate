@@ -101,6 +101,7 @@ test("tools/list: every tool is listed once with an object input schema", async 
     "capsulate_run_actions",
     "capsulate_skills",
     "capsulate_destroy",
+    "capsulate_result",
   ]) {
     assert.ok(names.includes(core), `${core} is listed`);
   }

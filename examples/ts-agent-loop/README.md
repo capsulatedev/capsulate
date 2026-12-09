@@ -45,11 +45,11 @@ wall clock is the model thinking between steps.
 
 Two meters, and only one of them is ours.
 
-Capsulate, size `1c2g` (Micro) at 0.2 credits per minute, alive for about 2 minutes while the
+Capsulate, size `1c2g` (Micro) at 8 credits an hour, alive for about 2 minutes while the
 model works:
 
 ```
-0.2 credits/minute x 2 minutes alive = 0.4 credits = 0.004 USD
+8 credits/hour x 2 minutes alive = about 0.27 credits = about 0.003 USD
 ```
 
 Your model provider bills the tokens separately, at their rates. Capsulate does not meter tool

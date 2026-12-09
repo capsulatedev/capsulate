@@ -1,0 +1,21 @@
+{
+  "name": "capsulate-example-claude-computer-use",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Claude computer use on a Capsulate desktop capsule, through the Anthropic SDK's computer toolset.",
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0",
+    "@capsulate/ai-tools": "^0.8.0",
+    "@capsulate/sdk": "^0.8.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

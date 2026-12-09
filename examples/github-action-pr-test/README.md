@@ -40,14 +40,14 @@ the step even when the tests fail.
 
 ## Expected cost
 
-The workflow's default size is `2c4g` (Standard), 0.4 credits per minute. A 3-minute test run:
+The workflow's default size is `2c4g` (Standard), 16 credits an hour. A 3-minute test run:
 
 ```
-0.4 credits/minute x 3 minutes alive = 1.2 credits = 0.012 USD per pull request run
+16 credits/hour x 3 minutes alive = 0.8 credits = 0.008 USD per pull request run
 ```
 
-At 50 runs a month that is 60 credits, or 0.60 USD. Dropping to `size: 1c2g` halves it to 0.2
-credits per minute if your suite fits in 2 GB of RAM.
+At 50 runs a month that is 40 credits, or 0.40 USD. Dropping to `size: 1c2g` halves it to 8
+credits an hour if your suite fits in 2 GB of RAM.
 
 Remember the free tier allows one capsule at a time, so two pull requests building at once will
 have the second one answer `403` with code `policy_denied`. Ask for a higher concurrency limit

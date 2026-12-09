@@ -29,7 +29,12 @@ export function registerCapsules(program: Command): void {
     .option("--volume <id...>", "Persistent volume id(s) to attach")
     .option("-e, --env <KEY=VAL...>", "Environment variables to inject")
     .option("--on-start <script>", "Shell script to run once ACTIVE")
-    .option("--record", "Start an on-demand desktop recording on launch")
+    .option("--record", "Record the screen of a Linux desktop run onto its result page")
+    .option("--no-record", "Do not record this run (desktop runs follow the server's default otherwise)")
+    .option("--allow <dest...>", "Network allowlist: the capsule reaches only these IPv4 addresses, CIDR ranges and domain names (e.g. pypi.org *.pythonhosted.org)")
+    .option("--no-network", "Launch with no internet access (an empty allowlist)")
+    .option("--persistent", "Keep this computer: no time limit, it sleeps when idle and wakes on the next call (Linux, teams with persistent computers)")
+    .option("--idle-minutes <n>", "With --persistent, minutes without use before it sleeps (5 to 1440, default 15)")
     .option("-w, --wait", "Wait until the capsule is ACTIVE before returning")
     .action((_o, command: Command) => doLaunch(command));
 
@@ -54,7 +59,12 @@ export function registerCapsules(program: Command): void {
     .option("--volume <id...>", "Volume id(s) to attach")
     .option("-e, --env <KEY=VAL...>", "Env vars")
     .option("--on-start <script>", "onStart script")
-    .option("--record", "Record on launch")
+    .option("--record", "Record the screen (Linux desktops)")
+    .option("--no-record", "Do not record this run")
+    .option("--allow <dest...>", "Network allowlist (IPv4 addresses, CIDR ranges and domain names)")
+    .option("--no-network", "No internet access (an empty allowlist)")
+    .option("--persistent", "Persistent computer: sleeps when idle, wakes on the next call")
+    .option("--idle-minutes <n>", "With --persistent, idle minutes before it sleeps (5 to 1440)")
     .option("-w, --wait", "Wait until ACTIVE")
     .action((_o, command: Command) => doLaunch(command));
 
@@ -246,9 +256,15 @@ async function doLaunch(command: Command): Promise<void> {
       env?: string[];
       onStart?: string;
       record?: boolean;
+      allow?: string[];
+      network?: boolean;
+      persistent?: boolean;
+      idleMinutes?: string;
       wait?: boolean;
     }>();
     if (!o.template && !o.skill) throw new Error("Give --template <id>, or --skill <name> to launch a skill's environment.");
+    const egress = egressFromFlags(o.allow, o.network);
+    const idleMinutes = idleMinutesFromFlags(o.persistent, o.idleMinutes);
     const opts = {
       template: o.template,
       // A skill's environment has its own size; without a skill the CLI's default is 1c2g.
@@ -262,6 +278,9 @@ async function doLaunch(command: Command): Promise<void> {
       env: o.env ? parseKeyVals(o.env) : undefined,
       onStart: o.onStart,
       record: o.record,
+      egress,
+      persistent: o.persistent || undefined,
+      idleMinutes,
     };
     const c = o.wait ? await client.capsules.launch(opts) : await client.capsules.create(opts);
     result(
@@ -269,9 +288,42 @@ async function doLaunch(command: Command): Promise<void> {
       (d: any) =>
         `✓ ${o.wait ? "Capsule ready" : "Capsule launched"}: ${d.sessionId} (${d.status})\n` +
         `  template ${d.templateId}  size ${d.size}  region ${d.region ?? "auto"}` +
-        (d.skill ? `\n  ${skillLine(d.skill)}` : ""),
+        (d.egress ? `\n  ${egressLine(d.egress)}` : "") +
+        (d.persistent ? `\n  persistent: sleeps after ${d.idleMinutes ?? 15} idle minutes, wakes on the next call` : "") +
+        (d.skill ? `\n  ${skillLine(d.skill)}` : "") +
+        (d.recorded ? `\n  recording the screen` : "") +
+        (d.resultUrl ? `\n  result ${d.resultUrl}` : ""),
     );
   });
+}
+
+/**
+ * The launch's network allowlist from --allow and --no-network: undefined for the default network, an empty list
+ * for none. Both together contradict each other.
+ */
+export function egressFromFlags(allow: string[] | undefined, network: boolean | undefined): { allow: string[] } | undefined {
+  if (network === false && allow?.length) throw new Error("Give --allow <dest...> or --no-network, not both.");
+  if (network === false) return { allow: [] };
+  if (allow?.length) return { allow };
+  return undefined;
+}
+
+/**
+ * --idle-minutes as a number, only with --persistent (the API ignores it otherwise). The API checks the range too;
+ * this says it before anything is launched.
+ */
+export function idleMinutesFromFlags(persistent: boolean | undefined, idle: string | undefined): number | undefined {
+  if (idle === undefined) return undefined;
+  if (!persistent) throw new Error("--idle-minutes applies only with --persistent.");
+  const n = Number(idle);
+  if (!Number.isInteger(n) || n < 5 || n > 1440) throw new Error("--idle-minutes takes a whole number from 5 to 1440.");
+  return n;
+}
+
+/** A capsule's network allowlist, in one line. */
+function egressLine(e: { allow?: string[] }): string {
+  const allow = e.allow ?? [];
+  return allow.length ? `network: only ${allow.join(", ")}` : "network: none";
 }
 
 /** How a launch for a skill went, in one line. */

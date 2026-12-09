@@ -80,7 +80,7 @@ export class Lessons {
   /**
    * Send a chunk of the teacher's voice (a lesson started with voice), in order: part 1, 2... (a pause ends one), seq
    * 0, 1... within a part; the first chunk says where the part starts on the lesson clock; the last (it may be empty)
-   * sends the part to be turned into text. Any audio ffmpeg reads; at most 4 MB a chunk.
+   * sends the part to be turned into text. WebM, Ogg, MP4, WAV, MP3, FLAC or AAC audio; at most 4 MB a chunk.
    */
   addAudio(
     lessonId: string,

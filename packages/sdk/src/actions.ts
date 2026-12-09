@@ -98,6 +98,8 @@ export interface RunActionsResult {
   /** The values the steps saved (`save`) by the end of the run. */
   variables?: Record<string, unknown>;
   ms: number;
+  /** The capsule's result page, where this call's steps and checks show. */
+  resultUrl?: string;
 }
 
 /** A coordinate frame: screen = origin + scale * (x, y); clamp ([[x0, y0], [x1, y1]] in frame units) keeps every

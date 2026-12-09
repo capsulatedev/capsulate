@@ -26,7 +26,10 @@ export interface CapsulateOptions {
   apiKey?: string;
   /** A Keycloak access token for interactive auth (equivalent to a dashboard login). */
   token?: string;
-  /** API origin. Falls back to env CAPSULATE_BASE_URL, then https://api.capsulate.dev. */
+  /**
+   * API origin. Falls back to env CAPSULATE_BASE_URL, then https://api.capsulate.dev. Must be
+   * https://, except on localhost, 127.0.0.0/8 or ::1 (see allowInsecureBaseUrl).
+   */
   baseUrl?: string;
   /** Default team id for team-scoped calls. Falls back to env CAPSULATE_TEAM_ID, then auto-resolves. */
   teamId?: string;
@@ -38,6 +41,11 @@ export interface CapsulateOptions {
   headers?: Record<string, string>;
   /** Appended to the User-Agent (e.g. "cap-cli/0.1.0"). */
   userAgent?: string;
+  /**
+   * Allow a plain http:// base URL on a host that is not loopback. Your API key then crosses the
+   * network unencrypted. Falls back to env CAPSULATE_ALLOW_INSECURE_BASE_URL=1. Default false.
+   */
+  allowInsecureBaseUrl?: boolean;
 }
 
 const DEFAULT_BASE_URL = "https://api.capsulate.dev";
@@ -51,6 +59,7 @@ export class Capsulate {
   readonly http: Http;
   private configuredTeamId?: string;
   private cachedTeamId?: string;
+  private usesApiKey = false;
 
   readonly capsules: Capsules;
   readonly volumes: Volumes;
@@ -78,6 +87,7 @@ export class Capsulate {
     const token = opts.token ?? envGet("CAPSULATE_TOKEN");
     const baseUrl = opts.baseUrl ?? envGet("CAPSULATE_BASE_URL") ?? DEFAULT_BASE_URL;
     this.configuredTeamId = opts.teamId ?? envGet("CAPSULATE_TEAM_ID");
+    this.usesApiKey = !!apiKey;
 
     const httpCfg: HttpConfig = {
       baseUrl,
@@ -87,12 +97,14 @@ export class Capsulate {
       fetch: opts.fetch,
       headers: opts.headers,
       userAgent: opts.userAgent,
+      allowInsecureBaseUrl: opts.allowInsecureBaseUrl ?? envGet("CAPSULATE_ALLOW_INSECURE_BASE_URL") === "1",
     };
     this.http = new Http(httpCfg);
 
     const ctx: ClientContext = {
       http: this.http,
       resolveTeamId: (explicit?: string) => this.resolveTeamId(explicit),
+      launchTeamId: (explicit?: string) => this.launchTeamId(explicit),
     };
 
     this.capsules = new Capsules(ctx);
@@ -117,6 +129,18 @@ export class Capsulate {
    * Resolve the team id for a team-scoped call: the explicit argument, else the
    * configured/default team, else the caller's first team (fetched + cached).
    */
+  /**
+   * The team a launch names: the explicit argument, the configured team or one already looked up; with an API key and
+   * none of those, no team at all, and the API launches into the key's team without a GET /teams first (FEAT-34).
+   */
+  async launchTeamId(explicit?: string): Promise<string | undefined> {
+    if (explicit) return explicit;
+    if (this.configuredTeamId) return this.configuredTeamId;
+    if (this.cachedTeamId) return this.cachedTeamId;
+    if (this.usesApiKey) return undefined;
+    return this.resolveTeamId();
+  }
+
   async resolveTeamId(explicit?: string): Promise<string> {
     if (explicit) return explicit;
     if (this.configuredTeamId) return this.configuredTeamId;

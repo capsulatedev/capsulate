@@ -93,3 +93,106 @@ test("a rollback asks again with one key while the restore is still being create
   assert.notEqual(keys[1], keys[0], "the rollback is a launch of its own");
   assert.ok(keys[1] === keys[2] && keys[2] === keys[3], "the rollback asks again with its one key");
 });
+
+test("a launch carries its network allowlist, an empty one included", async () => {
+  const bodies: unknown[] = [];
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ ...capsule, egress: { allow: ["203.0.113.0/24"] } }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const c = await cap.capsules.create({ template: "ubuntu", size: "1c2g", egress: { allow: ["203.0.113.0/24"] } });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g", egress: { allow: [] } });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g" });
+  assert.deepEqual((bodies[0] as { egress?: unknown }).egress, { allow: ["203.0.113.0/24"] });
+  assert.deepEqual((bodies[1] as { egress?: unknown }).egress, { allow: [] }, "an empty list means no network and is sent");
+  assert.equal((bodies[2] as { egress?: unknown }).egress, undefined, "no policy, no field");
+  assert.deepEqual(c.data.egress, { allow: ["203.0.113.0/24"] });
+});
+
+test("a launch asks for a persistent computer and its idle minutes, and refuses idle minutes alone", async () => {
+  const bodies: unknown[] = [];
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ ...capsule, persistent: true, idleMinutes: 30 }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const c = await cap.capsules.create({ template: "ubuntu", size: "1c2g", persistent: true, idleMinutes: 30 });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g", persistent: true });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g" });
+  assert.equal((bodies[0] as { persistent?: unknown }).persistent, true);
+  assert.equal((bodies[0] as { idleMinutes?: unknown }).idleMinutes, 30);
+  assert.equal((bodies[1] as { idleMinutes?: unknown }).idleMinutes, undefined, "the server's default (15) applies");
+  assert.equal((bodies[2] as { persistent?: unknown }).persistent, undefined, "not persistent, no field");
+  assert.equal(c.data.persistent, true);
+  assert.equal(c.data.idleMinutes, 30);
+  await assert.rejects(
+    cap.capsules.create({ template: "ubuntu", size: "1c2g", idleMinutes: 30 }),
+    (e: unknown) => e instanceof CapsulateError && /persistent: true/.test(e.message),
+  );
+  assert.equal(bodies.length, 3, "nothing is sent for idle minutes without persistent");
+});
+
+// FEAT-34: with an API key and no team configured, a launch goes straight to POST /sessions; the API fills in the
+// key's team. A signed-in user (a token) still looks the team up once.
+function recordingFetch(teams = [{ id: "team-from-list" }]) {
+  const calls: { path: string; body?: Record<string, unknown> }[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    calls.push({ path: `${init?.method ?? "GET"} ${u.pathname}`, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const body = u.pathname === "/api/v1/teams" ? teams : capsule;
+    return new Response(JSON.stringify(body), { status: u.pathname === "/api/v1/teams" ? 200 : 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  return { calls, fetchImpl };
+}
+
+test("an API-key launch with no team set makes one request and names no team", async () => {
+  const { calls, fetchImpl } = recordingFetch();
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g" });
+  assert.deepEqual(calls.map((c) => c.path), ["POST /api/v1/sessions"]);
+  assert.equal(calls[0]!.body!.teamId, undefined);
+  assert.equal(calls[0]!.body!.templateId, "ubuntu");
+});
+
+test("a configured or explicit team is still sent", async () => {
+  const { calls, fetchImpl } = recordingFetch();
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-cfg" });
+  await cap.capsules.create({ template: "ubuntu" });
+  await cap.capsules.create({ template: "ubuntu", teamId: "team-arg" });
+  assert.deepEqual(calls.map((c) => c.body?.teamId), ["team-cfg", "team-arg"]);
+});
+
+test("a signed-in user's launch still looks the team up, once", async () => {
+  const { calls, fetchImpl } = recordingFetch();
+  const cap = new Capsulate({ token: "eyJ.test.token", baseUrl: "https://api.example.test", fetch: fetchImpl });
+  await cap.capsules.create({ template: "ubuntu" });
+  await cap.capsules.create({ template: "ubuntu" });
+  assert.deepEqual(calls.map((c) => c.path), ["GET /api/v1/teams", "POST /api/v1/sessions", "POST /api/v1/sessions"]);
+  assert.equal(calls[1]!.body!.teamId, "team-from-list");
+});
+
+// FEAT-34 step 5: a plain headless launch answers once commands run; waitFor "ssh" asks to answer only once SSH works.
+// The capsule says how ready it is while its login is still finishing.
+test("a launch can ask to wait for SSH, and the capsule carries its readiness", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ ...capsule, ready: { exec: true, ssh: false, console: false } }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const c = await cap.capsules.create({ template: "ubuntu", size: "1c2g" });
+  await cap.capsules.create({ template: "ubuntu", size: "1c2g", waitFor: "ssh" });
+  assert.equal(bodies[0]?.waitFor, undefined, "the server's default applies");
+  assert.equal(bodies[1]?.waitFor, "ssh");
+  assert.deepEqual(c.data.ready, { exec: true, ssh: false, console: false });
+});

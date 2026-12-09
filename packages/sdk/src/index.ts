@@ -13,6 +13,7 @@ export { runActions } from "./actions.js";
 export type { RunStep, RunObserve, RunStepResult, RunStopReason, RunActionsResult, RunActionsOptions, RunFrame } from "./actions.js";
 export { CapsulateError, CapsulateAuthError } from "./errors.js";
 export { encodeBase64, decodeBase64 } from "./internal.js";
+export { checkBaseUrl, isLoopbackHost } from "./http.js";
 
 export type * from "./types.js";
 

@@ -14,7 +14,13 @@ This repository is the doorway: everything a developer installs to talk to Capsu
 
 ## Quickstart
 
-You need an API key from the dashboard (Settings, API and Keys). Capsulate is in a private beta; request access at [capsulate.dev](https://capsulate.dev).
+One command from nothing to a Linux desktop you can watch (it signs you in through the browser, offers the Capsulate skill to your coding agent, launches the desktop and opens a view-only link):
+
+```bash
+npx @capsulate/cli@latest init
+```
+
+Or step by step. You need an API key from the dashboard (Settings, API and Keys). Capsulate is in a private beta; request access at [capsulate.dev](https://capsulate.dev).
 
 ```bash
 npm i -g @capsulate/cli

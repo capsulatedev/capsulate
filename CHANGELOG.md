@@ -2,6 +2,17 @@
 
 All four packages share a version.
 
+## 0.8.0 (2026-12-09)
+
+- One command from nothing to a desktop you can watch: `npx @capsulate/cli@latest init` signs you in through the browser (or uses the credential you already have), offers the Capsulate skill to Claude Code and to agents that read `~/.agents/skills`, launches a Linux desktop and opens a view-only link. A second run skips what is done.
+- Persistent computers: `capsules.create({ persistent: true, idleMinutes })`, `cap launch --persistent`, `persistent` and `idleMinutes` in the MCP server and ai-tools. The computer has no time limit, sleeps when idle and wakes with its files, apps and sign-ins on the next call.
+- Network allowlists: `capsules.create({ egress: { allow: [...] } })`, `cap launch --allow` and `--no-network`, `allow` in the MCP server and ai-tools. IPv4 addresses, CIDR ranges and domain names; an empty list takes the capsule off the internet.
+- Run results: `capsule.result()` in the SDK, `cap result <id>`, `capsulate_result` in the MCP server and `capsulate_get_result` in ai-tools read a run's steps, checks, verdict and recordings, after the capsule ended too. A launch takes `record` for a Linux desktop's screen (`cap launch --record` and `--no-record`); `cap record policy` shows the default and how long recordings are kept.
+- Exec-ready launches: `capsules.create({ waitFor })` and `Capsule.ready`; a headless launch answers as soon as commands and files work.
+- `@capsulate/ai-tools/claude`: a desktop capsule as the computer for Claude computer use (`CapsulateComputerToolset`), with a new example in `examples/claude-computer-use`.
+- Security: the API key or token goes only to an `https://` base URL (or `http://` on a loopback host) unless `CAPSULATE_ALLOW_INSECURE_BASE_URL=1`; `cap login` writes its config as 0600; `cap login` and `cap live` open only plain web links in the browser.
+- A launch with an API key and no team set no longer asks `GET /teams` first.
+
 ## 0.7.1 (2026-11-14)
 
 - SDK: `runs.wait` asks again when the network drops a poll (a reset, or a gateway's 502, 503 or 504), a little later each time, until its deadline. The run lives on the server and goes on either way.

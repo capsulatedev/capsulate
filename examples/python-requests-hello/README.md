@@ -36,18 +36,17 @@ destroy call is the next thing that happens.
 
 ## Expected cost
 
-Size `1c2g` (Micro) is 0.2 credits per minute.
+Size `1c2g` (Micro) is 8 credits an hour.
 
 ```
-0.2 credits/minute x 0.5 minutes alive = 0.1 credits = 0.001 USD
+8 credits/hour x 0.5 minutes alive = about 0.07 credits = about 0.0007 USD
 ```
 
-The 1,000 welcome credits cover this run about 10,000 times (1,000 / 0.1). Nothing is billed
-during the beta.
+The 1,000 welcome credits cover this run about 15,000 times (1,000 / 0.067).
 
 ## What to change first
 
 - `TEMPLATE = "ubuntu-22.04-desktop"` gives you a real desktop, and then `/screenshot` and the
   computer-use endpoints start working. On a headless capsule they answer `409`.
-- `SIZE = "2c4g"` doubles the machine and the rate, to 0.4 credits per minute.
+- `SIZE = "2c4g"` doubles the machine and the rate, to 16 credits an hour.
 - Point `CAPSULATE_BASE_URL` at another origin if you are not on the hosted service.

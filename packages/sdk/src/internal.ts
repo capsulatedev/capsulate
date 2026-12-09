@@ -5,6 +5,12 @@ export interface ClientContext {
   http: Http;
   /** Resolve a team id: the explicit arg, else the configured team, else the user's first team. */
   resolveTeamId(explicit?: string): Promise<string>;
+  /**
+   * The team for a launch: as resolveTeamId, except that an API key needs no lookup (FEAT-34). A key belongs to one
+   * team and the API launches into it when the body names none, so asking GET /teams first only added a round trip.
+   * Undefined means "leave it to the API".
+   */
+  launchTeamId?(explicit?: string): Promise<string | undefined>;
 }
 
 /** Base64-encode a UTF-8 string (binary-safe, works in Node and browsers). */

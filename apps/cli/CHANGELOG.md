@@ -2,6 +2,18 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.0 (2026-12-09)
+
+- `cap result <id>`: a run's result, the verdict, each step with its check, the recordings with when they are deleted, and the result page's link. Works after the capsule ended.
+- `cap launch --no-record` (and `cap capsule create`): do not record this run; `--record` records a Linux desktop's screen onto its result page. Without either, the server's default applies. `cap record policy` says the default and how many days a run's recordings are kept. The launch line shows the result page, and `recording the screen` when it records.
+- `cap record list` and `cap record stop` show the sizes and times the API sends (they read fields it does not send), and `cap record list` shows when each recording is deleted.
+- `cap init` (`npx @capsulate/cli@latest init`): from nothing to a Linux desktop you can watch, in one command. It signs you in through the browser unless a credential already works, offers to install the Capsulate skill (`SKILL.md`) for Claude Code (`~/.claude/skills`) and for agents that read `~/.agents/skills`, launches `ubuntu-desktop` at `2c4g` (on a free account `1c2g`, the free size), and opens a view-only link that lasts 60 minutes. `--yes`, `--no-skill`, `--skills-dir`, `--no-launch`, `-t`, `-s`, `--ttl`, `--no-open`, `--invite` and `--json`. The skill ships in the package under `skills/capsulate/`.
+- `cap launch --persistent [--idle-minutes <n>]` (and `cap capsule create`): a persistent computer that sleeps when idle and wakes on the next call; the launch line says when it sleeps. `--idle-minutes` takes 5 to 1440 and only goes with `--persistent`.
+- `cap launch --allow <dest...>` and `--no-network` (and `cap capsule create`): a network allowlist of IPv4 addresses, CIDR ranges and domain names (`pypi.org`, `*.pythonhosted.org`), or no internet at all; the launch line shows the list.
+- `cap login` writes `~/.capsulate/config.json` as 0600 from the first byte (a temporary file renamed over the old one, so an older 0644 file does not stay readable), and creates `~/.capsulate` as 0700 (an existing one is tightened).
+- A password, refresh token, device code or API key goes only to an `https://` base URL, or `http://` on `localhost`, `127.0.0.0/8` or `::1`. Set `CAPSULATE_ALLOW_INSECURE_BASE_URL=1` to allow plain http elsewhere.
+- `cap login` and `cap live` open a link from the API in the browser only when it is a plain `https://` or `http://` link, and on Windows through `rundll32 url.dll,FileProtocolHandler` instead of `cmd /c start`, so a link can no longer run a command, start a protocol handler or expand an environment variable on your computer. Any other link is only printed.
+
 ## 0.7.1 (2026-11-14)
 
 - Takes `@capsulate/sdk` 0.7.1: `cap runs` keeps waiting when the network drops a poll, and an id of `.` or `..` is refused before any request is sent.

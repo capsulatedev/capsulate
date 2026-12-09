@@ -3,7 +3,7 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync, renameSync, rmSync } from "node:fs";
 
 export interface CliConfig {
   apiKey?: string;
@@ -38,16 +38,35 @@ export function loadConfig(): CliConfig {
   }
 }
 
+// The file holds credentials (SEC-41). It is written to a fresh temporary file created 0600 and
+// renamed over the old one, so it is never readable by others, not even for a moment and not when
+// an older file was 0644. A folder the CLI creates is 0700, and the default ~/.capsulate is
+// tightened to 0700 if it already exists; a folder named by CAPSULATE_CONFIG_DIR keeps its mode.
+// Modes are a no-op on Windows.
 export function saveConfig(cfg: CliConfig): void {
   const dir = configDir();
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!process.env.CAPSULATE_CONFIG_DIR) {
+    try {
+      chmodSync(dir, 0o700);
+    } catch {
+      /* ignore */
+    }
+  }
   const p = configPath();
-  writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf-8");
-  // Best-effort: tighten perms since the file holds credentials (no-op on Windows).
+  const tmp = `${p}.${process.pid}.tmp`;
   try {
-    chmodSync(p, 0o600);
-  } catch {
-    /* ignore */
+    rmSync(tmp, { force: true });
+    writeFileSync(tmp, JSON.stringify(cfg, null, 2) + "\n", { encoding: "utf-8", mode: 0o600 });
+    try {
+      chmodSync(tmp, 0o600);
+    } catch {
+      /* ignore */
+    }
+    renameSync(tmp, p);
+  } catch (err) {
+    rmSync(tmp, { force: true });
+    throw err;
   }
 }
 

@@ -2,6 +2,13 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.0 (2026-12-09)
+
+- `capsulate_result`: a run's result, each step with its check, the verdict (passed, failed or none), the checks that failed, the recordings with when they are deleted, the skill runs, and `resultUrl`, the page a person opens. Works after the capsule ended, as long as its recordings are kept.
+- `capsulate_launch` takes `record` (record a Linux desktop's screen onto the run's result page; `false` turns the server's default off for the run) and returns `resultUrl`, and `recorded` when the screen records.
+- `capsulate_launch` takes `persistent` and `idleMinutes` (a persistent computer that sleeps when idle and wakes on the next call) and `allow` (a network allowlist of IPv4 addresses, CIDR ranges and domain names; `[]` for no internet). The result carries `persistent`, `idleMinutes` and `egress` when set.
+- Takes the SDK's https-only base URL rule: `CAPSULATE_BASE_URL` must be `https://`, or `http://` on `localhost`, `127.0.0.0/8` or `::1`, unless `CAPSULATE_ALLOW_INSECURE_BASE_URL=1`.
+
 ## 0.7.1 (2026-11-14)
 
 - Takes `@capsulate/sdk` 0.7.1: waiting on a run survives a dropped poll, and an id of `.` or `..` is refused before any request is sent.

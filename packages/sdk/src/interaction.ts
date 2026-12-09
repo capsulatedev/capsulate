@@ -38,6 +38,7 @@ import type {
   WaitForResult,
   ScreenInfoResult,
   TraceResult,
+  RunResult,
   ControlStatus,
   ControlWaitResult,
   HandbackResult,
@@ -410,6 +411,11 @@ export async function screenInfo(http: Http, sessionId: string): Promise<ScreenI
 /** The live structured action trace (Phase CU.5) — every interaction this run, in order. */
 export async function getTrace(http: Http, sessionId: string): Promise<TraceResult> {
   return http.get<TraceResult>(`/sessions/${enc(sessionId)}/trace`);
+}
+
+/** The run's result (FEAT-43): each step with its check, the verdict, its recordings and its skill runs. */
+export async function getResult(http: Http, sessionId: string): Promise<RunResult> {
+  return http.get<RunResult>(`/sessions/${enc(sessionId)}/result`);
 }
 
 // ---- live computer use (Phase LCU): who drives the shared screen, handoff, narration ----

@@ -52,10 +52,10 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.7.1",
+  userAgent: "capsulate-mcp/0.8.0",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.7.1" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.8.0" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}
@@ -142,6 +142,30 @@ server.registerTool(
       bundle: z.string().optional().describe("Software bundle (Bucket B) id to launch from"),
       snapshot: z.string().optional().describe("Snapshot/template id to restore from"),
       env: z.record(z.string()).optional().describe("Environment variables to inject"),
+      allow: z
+        .array(z.string())
+        .max(64)
+        .optional()
+        .describe(
+          "Network allowlist: the capsule can open connections only to these IPv4 addresses, CIDR ranges and domain names, e.g. [\"pypi.org\", \"*.pythonhosted.org\", \"140.82.112.0/20\"] ([] = no internet). It resolves only the listed names. Omit for the default network. The console and computer use keep working.",
+        ),
+      persistent: z
+        .boolean()
+        .optional()
+        .describe(
+          "Keep this computer: no time limit, it sleeps after idleMinutes without use and wakes with its files, apps and sign-ins on the next call to it. Asleep, only its disk and memory are billed. Linux only, and only for a team whose plan includes persistent computers (otherwise refused).",
+        ),
+      idleMinutes: z
+        .number()
+        .int()
+        .min(5)
+        .max(1440)
+        .optional()
+        .describe("With persistent, minutes without use before it sleeps (default 15)"),
+      record: z
+        .boolean()
+        .optional()
+        .describe("Record the screen of a Linux desktop run from launch to the end, onto its result page. Omit for the server's default (on for desktops where the server records by default); false turns it off for this run."),
       wait: z.boolean().optional().describe("Wait until ACTIVE (default true)"),
     },
   },
@@ -157,9 +181,20 @@ server.registerTool(
         bundle: args.bundle,
         snapshot: args.snapshot,
         env: args.env,
+        egress: args.allow ? { allow: args.allow } : undefined,
+        persistent: args.persistent || undefined,
+        idleMinutes: args.idleMinutes,
+        record: args.record,
       };
       const c = args.wait === false ? await cap.capsules.create(opts) : await cap.capsules.launch(opts);
       const out: Record<string, unknown> = { sessionId: c.id, status: c.status, template: c.data.templateId, size: c.data.size, region: c.data.region };
+      if (c.data.egress) out.egress = c.data.egress;
+      if (c.data.recorded) out.recorded = true;
+      if (c.data.resultUrl) out.resultUrl = c.data.resultUrl;
+      if (c.data.persistent) {
+        out.persistent = true;
+        out.idleMinutes = c.data.idleMinutes ?? 15;
+      }
       const sk = c.data.skill;
       if (sk) {
         out.skill = { name: sk.name, version: sk.version, setup: sk.setup };
@@ -200,6 +235,40 @@ server.registerTool(
     try {
       const c = await cap.capsules.get(args.sessionId);
       return ok(c.data);
+    } catch (e) {
+      return err(e);
+    }
+  },
+);
+
+server.registerTool(
+  "capsulate_result",
+  {
+    title: "Get a run's result",
+    description:
+      "The result of a run on a capsule: each step with its check (every run_actions step's expect, and the check steps of skill runs), the verdict (passed, failed or none), its recordings and its skill runs, plus resultUrl, the page a person opens to see it. Works while the capsule runs and after it was destroyed, as long as its recordings are kept. Use it to report what you did and whether it held.",
+    inputSchema: { sessionId: z.string() },
+  },
+  async (args) => {
+    try {
+      const r = await cap.capsules.result(args.sessionId);
+      return ok({
+        sessionId: r.sessionId,
+        resultUrl: r.resultUrl,
+        active: r.active,
+        status: r.status,
+        checks: r.checks,
+        recorded: r.recorded,
+        steps: r.steps.length,
+        stepsFrom: r.stepsFrom,
+        failedChecks: r.steps
+          .filter((e) => e.action === "capsule_actions")
+          .flatMap((e) => ((e.detail?.steps as Array<{ i: number; do: string; check?: { do: string; ok: boolean } }>) ?? []))
+          .filter((s) => s.check && !s.check.ok)
+          .map((s) => ({ step: s.i, do: s.do, check: s.check!.do })),
+        recordings: r.recordings.map((x) => ({ id: x.id, kind: x.kind, bytes: x.bytes, expiresAt: x.expiresAt })),
+        runs: (r.runs ?? []).map((x) => ({ runId: x.runId, status: x.status })),
+      });
     } catch (e) {
       return err(e);
     }

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@capsulate/sdk": "^0.7.1"
+    "@capsulate/sdk": "^0.8.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

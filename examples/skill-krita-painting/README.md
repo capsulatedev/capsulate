@@ -101,15 +101,14 @@ The first time, without the skill, the same kind of picture took about an hour.
 
 ## Expected cost
 
-Size `4c8g` (Performance) at 0.8 credits per minute. The rehearsal's capsule is alive for about 2.5 minutes and the
+Size `4c8g` (Performance) at 32 credits an hour. The rehearsal's capsule is alive for about 2.5 minutes and the
 run's for about 4:
 
 ```
-0.8 credits/minute x (2.5 + 4) minutes alive = 5.2 credits = 0.052 USD
+32 credits/hour x (2.5 + 4) minutes alive = about 3.5 credits = about 0.035 USD
 ```
 
-Without the rehearsal (`--no-rehearse`), 3.2 credits. Steps are free: you pay for the machine's time. Nothing is
-billed during the beta.
+Without the rehearsal (`--no-rehearse`), about 2.1 credits. Steps are free: you pay for the machine's time.
 
 A free account runs one capsule at a time; the rehearsal ends its capsule before the run launches one. If your plan
 does not allow `4c8g`, set `environment.size` in `capsulate/skill.json` to `2c4g`.

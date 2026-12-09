@@ -8,6 +8,7 @@ import { postLaunch } from "../launch.js";
 import type { ClientContext } from "../internal.js";
 import * as I from "../interaction.js";
 import { Capsule } from "../capsule.js";
+import { CapsulateError } from "../errors.js";
 import { Recordings } from "./recordings.js";
 import { Snapshots } from "./snapshots.js";
 import type {
@@ -46,6 +47,7 @@ import type {
   WaitForResult,
   ScreenInfoResult,
   TraceResult,
+  RunResult,
   Snapshot,
   ControlStatus,
   ControlWaitResult,
@@ -71,8 +73,16 @@ export class Capsules {
    * drops the request, and always gets the one capsule this call launched.
    */
   async create(opts: CreateCapsuleOptions): Promise<Capsule> {
-    const teamId = await this.ctx.resolveTeamId(opts.teamId);
-    const body: Record<string, unknown> = { teamId };
+    // FEAT-14: the API ignores idleMinutes on a capsule that is not persistent, so asking for one without the other
+    // is a mistake to say out loud, before anything is launched.
+    if (opts.idleMinutes !== undefined && !opts.persistent) {
+      throw new CapsulateError("idleMinutes applies only to a persistent computer: pass persistent: true as well", {
+        status: 0,
+        request: { method: "POST", path: "/sessions" },
+      });
+    }
+    const teamId = this.ctx.launchTeamId ? await this.ctx.launchTeamId(opts.teamId) : await this.ctx.resolveTeamId(opts.teamId);
+    const body: Record<string, unknown> = teamId ? { teamId } : {};
     if (opts.template) body.templateId = opts.template;
     if (opts.size) body.size = opts.size;
     if (opts.skill) body.skill = opts.skill;
@@ -84,8 +94,14 @@ export class Capsules {
     if (opts.env) body.env = opts.env;
     if (opts.onStart) body.onStart = opts.onStart;
     if (opts.onDestroy) body.onDestroy = opts.onDestroy;
-    if (opts.record) body.record = true;
+    // false is the off switch for the server's recording default (FEAT-43), so it is sent too; left out, the default applies.
+    if (opts.record !== undefined) body.record = !!opts.record;
     if (opts.ephemeralPublicKey) body.ephemeralPublicKey = opts.ephemeralPublicKey;
+    // An empty list is a policy too (no network), so only a missing one is left out.
+    if (opts.egress) body.egress = { allow: [...(opts.egress.allow ?? [])] };
+    if (opts.persistent) body.persistent = true;
+    if (opts.idleMinutes !== undefined) body.idleMinutes = opts.idleMinutes;
+    if (opts.waitFor) body.waitFor = opts.waitFor;
     const data = await postLaunch(this.ctx.http, body, { idempotencyKey: opts.idempotencyKey, createTimeoutMs: opts.createTimeoutMs });
     return new Capsule(this.ctx, data);
   }
@@ -288,6 +304,10 @@ export class Capsules {
   }
   trace(sessionId: string): Promise<TraceResult> {
     return I.getTrace(this.ctx.http, sessionId);
+  }
+  /** The run's result: each step with its check, the verdict and the recording (works after the capsule ended). */
+  result(sessionId: string): Promise<RunResult> {
+    return I.getResult(this.ctx.http, sessionId);
   }
 
   // ── live computer use (Phase LCU): the shared screen, handoff, narration, console links ──

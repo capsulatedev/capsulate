@@ -72,7 +72,7 @@ export function registerExtras(program: Command): void {
     .action((id: string, _o, command: Command) =>
       withClient(command, async (client) => {
         const r = await client.capsules.recordings.stop(id);
-        result(r, (d: any) => (d?.id ? `✓ saved recording ${d.id} (${fmtBytes(d.sizeBytes)})` : `✓ stopped (nothing captured)`));
+        result(r, (d: any) => (d?.id ? `✓ saved recording ${d.id} (${fmtBytes(d.bytes ?? d.sizeBytes)})` : `✓ stopped (nothing captured)`));
       }),
     );
   rec
@@ -91,7 +91,16 @@ export function registerExtras(program: Command): void {
       withClient(command, async (client) => {
         const list = await client.capsules.recordings.list(id);
         result(list, (rows: any[]) =>
-          table(rows.map((r) => ({ id: r.id, kind: r.kind ?? "", size: fmtBytes(r.sizeBytes), created: (r.createdAt ?? "").slice(0, 19) })), ["id", "kind", "size", "created"]),
+          table(
+            rows.map((r) => ({
+              id: r.id,
+              kind: r.kind ?? "",
+              size: fmtBytes(r.bytes ?? r.sizeBytes),
+              created: (r.startedAt ?? r.createdAt ?? "").slice(0, 19),
+              deleted: (r.expiresAt ?? "").slice(0, 10),
+            })),
+            ["id", "kind", "size", "created", "deleted"],
+          ),
         );
       }),
     );
@@ -116,6 +125,18 @@ export function registerExtras(program: Command): void {
             rows.map((r) => ({ id: r.id, kind: r.kind, source: r.source === "demo" ? `demo:${r.demoName}` : r.sessionId.slice(0, 24), size: fmtBytes(r.bytes), created: (r.startedAt || "").slice(0, 19) })),
             ["id", "kind", "source", "size", "created"],
           ),
+        );
+      }),
+    );
+  rec
+    .command("policy")
+    .description("Whether desktop runs record by default, and how long a run's recordings are kept")
+    .action((_o, command: Command) =>
+      withClient(command, async (client) => {
+        const p = await client.recordings.policy();
+        result(p, (d: any) =>
+          `desktop runs record by default: ${d.desktopDefault ? "yes (launch with --no-record to skip)" : "no (launch with --record)"}\n` +
+          `a run's recordings are kept: ${d.retentionDays > 0 ? `${d.retentionDays} days` : "until deleted"}`,
         );
       }),
     );

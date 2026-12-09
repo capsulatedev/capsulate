@@ -1,0 +1,81 @@
+// capsulate_launch_capsule carries a network allowlist and a persistent computer to the API, like the SDK, the CLI and
+// the MCP server (FEAT-17, FEAT-14). Over a fake fetch: no request leaves the process.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Capsulate } from "@capsulate/sdk";
+import { capsulateToolSpecs, capsulateTools, type ToolSpec } from "./index.js";
+
+type Body = Record<string, unknown>;
+
+function launchTool(answer: (body: Body) => Body = () => ({})): { tool: ToolSpec; bodies: Body[] } {
+  const bodies: Body[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    if (u.pathname !== "/api/v1/sessions" || init?.method !== "POST") throw new Error("unexpected " + u.pathname);
+    const body = JSON.parse(String(init?.body)) as Body;
+    bodies.push(body);
+    const capsule = { sessionId: "sess-1", status: "ACTIVE", templateId: body.templateId ?? "ubuntu-22.04-headless", ...answer(body) };
+    return new Response(JSON.stringify(capsule), { status: 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const tool = capsulateToolSpecs(cap).find((s) => s.name === "capsulate_launch_capsule");
+  assert.ok(tool, "the launch tool exists");
+  return { tool, bodies };
+}
+
+test("the launch tool carries its network allowlist, an empty one included, and returns it", async () => {
+  const { tool, bodies } = launchTool((b) => (b.egress ? { egress: b.egress } : {}));
+  const out = await tool.execute({ template: "ubuntu-22.04-headless", allow: ["pypi.org", "203.0.113.0/24"] });
+  await tool.execute({ template: "ubuntu-22.04-headless", allow: [] });
+  await tool.execute({ template: "ubuntu-22.04-headless" });
+  assert.deepEqual(bodies[0].egress, { allow: ["pypi.org", "203.0.113.0/24"] });
+  assert.deepEqual(bodies[1].egress, { allow: [] }, "an empty list means no internet and is sent");
+  assert.equal(bodies[2].egress, undefined, "no list, no field: the default network");
+  assert.deepEqual(out, { sessionId: "sess-1", status: "ACTIVE", egress: { allow: ["pypi.org", "203.0.113.0/24"] } });
+});
+
+test("the launch tool asks for a persistent computer and returns its idle minutes", async () => {
+  const { tool, bodies } = launchTool((b) => (b.persistent ? { persistent: true, ...(b.idleMinutes ? { idleMinutes: b.idleMinutes } : {}) } : {}));
+  const out = await tool.execute({ template: "ubuntu-22.04-desktop", persistent: true, idleMinutes: 30 });
+  const byDefault = await tool.execute({ template: "ubuntu-22.04-desktop", persistent: true });
+  const plain = await tool.execute({ template: "ubuntu-22.04-desktop", persistent: false });
+  assert.equal(bodies[0].persistent, true);
+  assert.equal(bodies[0].idleMinutes, 30);
+  assert.equal(bodies[1].idleMinutes, undefined, "the server's default applies");
+  assert.equal(bodies[2].persistent, undefined, "persistent: false sends no field");
+  assert.deepEqual(out, { sessionId: "sess-1", status: "ACTIVE", persistent: true, idleMinutes: 30 });
+  assert.deepEqual(byDefault, { sessionId: "sess-1", status: "ACTIVE", persistent: true, idleMinutes: 15 });
+  assert.deepEqual(plain, { sessionId: "sess-1", status: "ACTIVE" });
+});
+
+test("idle minutes without persistent is answered to the model and nothing is sent", async () => {
+  const { tool, bodies } = launchTool();
+  const out = await tool.execute({ template: "ubuntu-22.04-desktop", idleMinutes: 30 });
+  assert.deepEqual(out, { ok: false, error: "bad_request", message: "idleMinutes needs persistent: true" });
+  assert.equal(bodies.length, 0);
+});
+
+test("the launch schema holds the API's limits, for both AI SDK names", () => {
+  const { tool } = launchTool();
+  const ok = (v: unknown) => tool.parameters.safeParse(v).success;
+  assert.ok(ok({ template: "t", allow: Array.from({ length: 64 }, (_, i) => `198.51.100.${i}`) }), "64 entries");
+  assert.ok(!ok({ template: "t", allow: Array.from({ length: 65 }, (_, i) => `198.51.100.${i}`) }), "65 entries");
+  assert.ok(!ok({ template: "t", allow: "pypi.org" }), "a string is not a list");
+  assert.ok(ok({ template: "t", persistent: true, idleMinutes: 5 }));
+  assert.ok(ok({ template: "t", persistent: true, idleMinutes: 1440 }));
+  for (const bad of [4, 1441, 2.5]) assert.ok(!ok({ template: "t", persistent: true, idleMinutes: bad }), `idleMinutes ${bad}`);
+  assert.equal(tool.inputSchema, tool.parameters);
+  const vercel = capsulateTools(new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", teamId: "team-1" }));
+  const shape = (vercel.capsulate_launch_capsule.inputSchema as unknown as { shape: Record<string, unknown> }).shape;
+  for (const k of ["allow", "persistent", "idleMinutes"]) assert.ok(k in shape, `${k} in the Vercel tool`);
+});
+
+test("the launch tool sends the record switch, false included, and returns the result page (FEAT-43)", async () => {
+  const { tool, bodies } = launchTool((b) => ({ recorded: b.record !== false, resultUrl: "https://capsulate.dev/results/sess-1" }));
+  const off = await tool.execute({ template: "ubuntu-22.04-desktop", record: false });
+  const byDefault = await tool.execute({ template: "ubuntu-22.04-desktop" });
+  assert.equal(bodies[0].record, false, "false turns the server's default off and is sent");
+  assert.equal("record" in bodies[1], false, "left out, the server's default applies");
+  assert.deepEqual(off, { sessionId: "sess-1", status: "ACTIVE", resultUrl: "https://capsulate.dev/results/sess-1" });
+  assert.deepEqual(byDefault, { sessionId: "sess-1", status: "ACTIVE", recorded: true, resultUrl: "https://capsulate.dev/results/sess-1" });
+});

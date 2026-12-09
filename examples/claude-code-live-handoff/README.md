@@ -160,10 +160,10 @@ seconds, and the natural pace adds a little), and the rest is you opening the li
 
 ## Expected cost
 
-Size `2c4g` (Standard) is 0.4 credits per minute, and the capsule is alive for about 5 minutes:
+Size `2c4g` (Standard) is 16 credits an hour, and the capsule is alive for about 5 minutes:
 
 ```
-0.4 credits/minute x 5 minutes alive = 2 credits = 0.02 USD
+16 credits/hour x 5 minutes alive = about 1.3 credits = about 0.013 USD
 ```
 
 The capsule runs until it is destroyed. If you walk away during the handoff, it keeps running while
@@ -171,12 +171,11 @@ the AI waits: press Esc in Claude Code and ask it to destroy the capsule. A free
 ends after 60 minutes at most, so the worst case is:
 
 ```
-0.4 credits/minute x 60 minutes alive = 24 credits = 0.24 USD
+16 credits/hour x 60 minutes alive = 16 credits = 0.16 USD
 ```
 
 Your Claude plan or API account pays for the model's tokens. Capsulate does not meter tool calls:
-clicks, keys, screenshots and narration are free, and you pay for the machine's time. Nothing is
-billed during the beta.
+clicks, keys, screenshots and narration are free, and you pay for the machine's time.
 
 ## If something goes wrong
 

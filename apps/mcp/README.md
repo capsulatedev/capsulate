@@ -43,8 +43,9 @@ For a self-hosted or non-default deployment, also set
 
 | Tool | What it does |
 | --- | --- |
-| `capsulate_launch` | Launch a capsule and wait until ready |
+| `capsulate_launch` | Launch a capsule and wait until ready. `allow` limits its network to a list of IPv4 addresses, CIDR ranges and domain names (`[]` for no internet); `persistent` and `idleMinutes` keep a Linux computer that sleeps when idle and wakes on the next call (0.8.0); `record` records a Linux desktop's screen onto its result page (`false` turns the server's default off). The result carries `resultUrl` |
 | `capsulate_list` / `capsulate_get` | Inspect capsules |
+| `capsulate_result` | A run's result: each step with its check, the verdict, the recordings and `resultUrl`, the page a person opens. Works after the capsule ended |
 | `capsulate_destroy` | Tear a capsule down |
 | `capsulate_exec` | Run a command (argv array) |
 | `capsulate_run_code` | Run a python/node/bash snippet |

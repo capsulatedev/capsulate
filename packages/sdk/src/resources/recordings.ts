@@ -3,7 +3,7 @@
 
 import type { Http } from "../http.js";
 import type { ClientContext } from "../internal.js";
-import type { Recording, RecordingList, RecordingStatus } from "../types.js";
+import type { Recording, RecordingList, RecordingPolicy, RecordingStatus } from "../types.js";
 
 const enc = encodeURIComponent;
 
@@ -20,6 +20,11 @@ export class TeamRecordings {
   /** Delete a recording (stops its GB-month billing). */
   delete(recordingId: string): Promise<void> {
     return this.ctx.http.delete<void>(`/recordings/${enc(recordingId)}`);
+  }
+
+  /** Whether desktop runs record by default, and how many days a run's recordings are kept. */
+  policy(): Promise<RecordingPolicy> {
+    return this.ctx.http.get<RecordingPolicy>(`/recordings/policy`);
   }
 }
 

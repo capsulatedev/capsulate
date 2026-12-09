@@ -48,7 +48,11 @@ export interface CreateCapsuleOptions {
   onStart?: string;
   /** Shell script run just before teardown. */
   onDestroy?: string;
-  /** Start an on-demand desktop recording on launch (desktop capsules). */
+  /**
+   * Record the screen of a Linux desktop run, from launch to the end, onto its result page. Leave it out to follow
+   * the server's default (`cap.recordings.policy()`); `false` turns recording off for this run. Headless and
+   * Windows capsules are not recorded.
+   */
   record?: boolean;
   /** Your own SSH public key (desktop/headless); a password/key is generated otherwise. */
   ephemeralPublicKey?: string;
@@ -61,6 +65,61 @@ export interface CreateCapsuleOptions {
   idempotencyKey?: string;
   /** How long create() keeps asking for a capsule that is still being created, in ms (default 15 minutes). */
   createTimeoutMs?: number;
+  /**
+   * Network allowlist: the capsule can open connections only to these destinations (`{ allow: [] }` takes it off
+   * the internet). Leave it out for the default network. See {@link EgressPolicy}.
+   */
+  egress?: EgressPolicy;
+  /**
+   * Keep this computer (a persistent computer): no time limit; it goes to sleep after `idleMinutes` without use and
+   * the next call to it (a command, a file, computer use, a console token or link, or `resume()`) wakes it with its
+   * files, apps and sign-ins. Asleep, only its disk and memory are billed (`capsule.storage`). Linux only, and only for
+   * a team whose plan includes persistent computers (support turns them on); otherwise the launch is refused with 403.
+   */
+  persistent?: boolean;
+  /** With `persistent`, minutes without use before the computer sleeps: 5 to 1440 (default 15). A running command, a
+   *  run, a lesson, a console or SSH connection, or a busy guest keeps it awake. */
+  idleMinutes?: number;
+  /**
+   * When the launch answers. `"exec"` (the default for a plain headless launch): as soon as commands and files work,
+   * while the SSH login and forward finish in the background (usually within a fraction of a second; the capsule
+   * carries `ready` until they have). `"ssh"`: only once SSH works. Desktops, a launch with your own
+   * `ephemeralPublicKey` and a launch with any other option above always answer once everything works. Calls that
+   * need the login (console, links, port forwards, snapshots, volumes) wait for it by themselves.
+   */
+  waitFor?: "exec" | "ssh";
+}
+
+/**
+ * How ready a capsule that answered before its SSH login is (`waitFor: "exec"`). Present only while it is still
+ * finishing and when finishing failed; absent means everything works.
+ */
+export interface Readiness {
+  /** Commands and files work. */
+  exec: boolean;
+  /** The SSH login and its forward work. */
+  ssh: boolean;
+  /** The console and console links work. */
+  console: boolean;
+  /** Why the login or the forward could not be set up (calls that need them answer 503). */
+  error?: string;
+}
+
+/**
+ * A capsule's network allowlist (egress). The capsule can open connections only to the listed IPv4 addresses
+ * (`"203.0.113.7"`), CIDR ranges (`"203.0.113.0/24"`), domain names (`"pypi.org"`, that name only) and wildcards
+ * (`"*.pythonhosted.org"`, every name below it), at most 64; everything else is dropped on the node, including
+ * connections opened before the capsule was handed out. An empty list takes it off the internet.
+ *
+ * The capsule resolves names only through the node, and only the listed ones (others get REFUSED, so DNS carries no
+ * data out). A listed name opens the addresses it resolves to for at least five minutes and as long as the answer's
+ * TTL (at most an hour); connections opened meanwhile keep working. A list of addresses only resolves no names.
+ * The console, computer use and the shared screen keep working. Private, tailnet, link-local and reserved ranges are
+ * refused (no capsule can reach them), as are IPv6, ports and `*.com`-wide wildcards. A region that cannot enforce a
+ * list refuses the launch with `unavailable`.
+ */
+export interface EgressPolicy {
+  allow: string[];
 }
 
 /** The capsule object returned by create / get / list. */
@@ -87,6 +146,19 @@ export interface Capsule {
   sharedScreen?: boolean;
   /** The skill the capsule was launched for, and how its setup went (Phase SK). */
   skill?: SkillLaunch;
+  /** The capsule's network allowlist, when it was launched with one. */
+  egress?: EgressPolicy;
+  /** A persistent computer (see {@link CreateCapsuleOptions.persistent}). While it sleeps its status is
+   *  `SUSPENDED`; any call to it wakes it. */
+  persistent?: boolean;
+  /** With `persistent`, minutes without use before it sleeps. */
+  idleMinutes?: number;
+  /** Present while an exec-ready launch is still finishing its SSH login, or when that failed. See {@link Readiness}. */
+  ready?: Readiness;
+  /** The run's result page: each step with its check, the recording and the verdict (`capsule.result()` reads it). */
+  resultUrl?: string;
+  /** The launch records the screen (see {@link CreateCapsuleOptions.record}). */
+  recorded?: boolean;
   createdAt?: string;
   expiresAt?: string;
   [key: string]: unknown;
@@ -417,10 +489,63 @@ export interface Recording {
   id: string;
   sessionId: string;
   teamId?: string;
+  /** video (mp4), graphical (console replay), trace (the run's steps, JSONL) or exec. */
   kind?: string;
+  bytes?: number;
+  startedAt?: string;
+  endedAt?: string;
+  /** standard, extended, or run (a run's own recording, kept for the server's retention days). */
+  retentionTier?: string;
+  /** When the recording is deleted; absent means it is kept until someone deletes it. */
+  expiresAt?: string;
   sizeBytes?: number;
   durationMs?: number;
   createdAt?: string;
+  [key: string]: unknown;
+}
+
+/** The server's recording policy. */
+export interface RecordingPolicy {
+  /** Linux desktop runs record their screen unless the launch says `record: false`. */
+  desktopDefault: boolean;
+  /** Days a run's recordings are kept; 0 keeps them until someone deletes them. */
+  retentionDays: number;
+}
+
+/** One step of a run_actions call in a result, with its check. Inputs and outputs are not kept. */
+export interface ResultActionsStep {
+  i: number;
+  do: string;
+  ok: boolean;
+  ms: number;
+  code?: string;
+  check?: { do: string; ok: boolean };
+}
+
+/** The result of a run: GET /sessions/{id}/result. Live while the capsule runs; kept as long as its recordings. */
+export interface RunResult {
+  sessionId: string;
+  /** The page a person opens to see it (sign in with the capsule's team). */
+  resultUrl: string;
+  templateId: string;
+  size?: string;
+  status: string;
+  active: boolean;
+  createdAt: string;
+  endedAt?: string;
+  recorded: boolean;
+  /** How the run's checks went: each run_actions step's expect, and the check steps of its skill runs. */
+  checks: { total: number; passed: number; failed: number; verdict: "passed" | "failed" | "none" };
+  /** The action trace, oldest first. A `capsule_actions` step carries `detail.steps` ({@link ResultActionsStep}). */
+  steps: TraceEvent[];
+  stepsFrom: "live" | "stored" | "none";
+  truncated?: boolean;
+  /** The capsule's recordings, newest first, each with the API path that streams it. */
+  recordings: Array<Recording & { path: string }>;
+  /** The screen capture running now, if any. */
+  recording?: { startedAt: string; owner: "launch" | "person" | "lesson" };
+  /** The skill runs on this capsule (without their steps). */
+  runs?: Array<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -1085,7 +1210,8 @@ export interface Lesson {
   os?: string;
   skillId?: string;
   status: LessonStatus;
-  options: { video?: boolean; voice?: boolean; keyframes: boolean };
+  /** voiceLanguage: the language the voice is turned into text in; absent: the speech model guessed it. */
+  options: { video?: boolean; voice?: boolean; voiceLanguage?: string; keyframes: boolean };
   artifacts: {
     /** The screen videos (Linux, when the lesson asked for video), one for each stretch it recorded (a pause ends one). */
     recordings?: string[];
@@ -1129,6 +1255,9 @@ export interface LessonStartInput {
   video?: boolean;
   /** The teacher's voice is recorded (send it with lessons.addAudio) and turned into text. */
   voice?: boolean;
+  /** With voice: the language the teacher speaks, a code such as "en" or "fa" (the API reference lists them).
+   *  "auto" or none lets the speech model guess it, which can go wrong. */
+  voiceLanguage?: string;
   noKeyframes?: boolean;
 }
 

@@ -67,6 +67,45 @@ name, on-screen bounds, a click-ready center), `capsulate_click_element` to act 
 name instead of by pixel, `capsulate_wait_element` to verify the screen changed, and
 `capsulate_get_trace` to hand back every action in order.
 
+## Claude computer use (Anthropic SDK)
+
+`@capsulate/ai-tools/claude` makes a desktop capsule the computer for Claude's computer use
+tool. `CapsulateComputerToolset` is a driver for `computer_toolset_20260801` (Opus 5.5, Sonnet
+5.5, Haiku 5.5, Fable 5.2) on the Anthropic SDK's toolset helper, so the SDK runs the loop and
+the approval check.
+
+```bash
+npm install @capsulate/ai-tools @capsulate/sdk @anthropic-ai/sdk
+```
+
+```ts
+import Anthropic from "@anthropic-ai/sdk";
+import { Capsulate } from "@capsulate/sdk";
+import { CapsulateComputerToolset } from "@capsulate/ai-tools/claude";
+
+const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+// The SDK requires confirm for a driver that types. A fresh capsule has nothing of yours on it.
+const computer = new CapsulateComputerToolset(capsule, { confirm: () => true });
+try {
+  const final = await new Anthropic().beta.messages.toolRunner({
+    model: "claude-opus-5-5",
+    max_tokens: 16000,
+    tools: [computer],
+    messages: [{ role: "user", content: "Open the Text Editor and write a haiku." }],
+  });
+} finally {
+  await computer.close();
+  await capsule.destroy();
+}
+```
+
+Screenshots are sized to fit the model's image limits and every point Claude sends is mapped back
+to the display. 13 of the 17 actions run; `triple_click`, `left_mouse_down`, `left_mouse_up` and
+`hold_key` are declared off until the capsule can do them. For Opus 4.7, Opus 4.6, Sonnet 4.6 or
+Amazon Bedrock, use `CapsulateComputerTool20251124` (the earlier `computer_20251124` tool) in your
+own loop. The full program, options and safety notes:
+[`examples/claude-computer-use`](../../examples/claude-computer-use).
+
 ## LangChain (JS)
 
 ```ts
@@ -120,7 +159,7 @@ def run_in_sandbox(code: str) -> str:
 
 | Tool | What it does |
 | --- | --- |
-| `capsulate_launch_capsule` | Launch a capsule from a template and wait until it is ready; returns the `sessionId` |
+| `capsulate_launch_capsule` | Launch a capsule from a template and wait until it is ready; returns the `sessionId`. `allow` limits its network to a list of addresses and domain names (`[]` = no internet); `persistent` keeps it with no time limit, asleep after `idleMinutes` without use |
 | `capsulate_run_code` | Run a python, node or bash snippet; returns stdout, stderr and the exit code |
 | `capsulate_exec` | Run a command given as an argv array |
 | `capsulate_write_file` | Write a UTF-8 text file inside the capsule |
@@ -144,6 +183,7 @@ def run_in_sandbox(code: str) -> str:
 | `capsulate_checkpoint` | Snapshot the capsule's disk before a risky action; returns a `checkpointId` |
 | `capsulate_rollback` | Restore a checkpoint into a fresh capsule and return its new `sessionId` |
 | `capsulate_get_trace` | The structured action trace for the run, every interaction in order |
+| `capsulate_get_result` | The run's result: each step's check, the verdict, the recordings and `resultUrl`, the page a person opens |
 | `capsulate_console_link` | A signed, expiring URL that opens a desktop capsule's live screen in any browser, no login |
 | `capsulate_say` | One line of narration on the live console |
 | `capsulate_handoff` | Hand the screen to the person watching with a note; waits for the hand back and returns their note |

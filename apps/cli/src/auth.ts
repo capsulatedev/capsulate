@@ -8,6 +8,31 @@
 import { Capsulate, CapsulateError } from "@capsulate/sdk";
 
 /** The host part of the API base URL, for messages ("api.capsulate.dev"). */
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
+/** Throws unless url is https://, or http:// on a loopback host or with the explicit opt-in. */
+export function checkCredentialUrl(url: string): void {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error(`Invalid Capsulate base URL "${url}": expected an origin like https://api.capsulate.dev.`);
+  }
+  if (u.protocol === "https:") return;
+  const allow = process.env.CAPSULATE_ALLOW_INSECURE_BASE_URL === "1";
+  if (u.protocol === "http:" && (allow || isLoopbackHost(u.hostname))) return;
+  if (u.protocol === "http:") {
+    throw new Error(
+      `Refusing to send Capsulate credentials over plain http to ${u.host}. Use https://, ` +
+        `or set CAPSULATE_ALLOW_INSECURE_BASE_URL=1 if you really mean it.`,
+    );
+  }
+  throw new Error(`Invalid Capsulate base URL "${url}": the scheme must be https:.`);
+}
+
 export function apiHost(baseUrl: string): string {
   try {
     return new URL(baseUrl).host;
@@ -105,6 +130,9 @@ function deviceUrl(baseUrl: string, suffix = ""): string {
 }
 
 async function postJson(url: string, body: unknown): Promise<Response> {
+  // These calls carry a password, a refresh token or a device code (SEC-41): https only, except on
+  // a loopback host or with CAPSULATE_ALLOW_INSECURE_BASE_URL=1, as in the SDK.
+  checkCredentialUrl(url);
   try {
     return await fetch(url, {
       method: "POST",

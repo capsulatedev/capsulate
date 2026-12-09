@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 import { writeFileSync } from "node:fs";
-import type { ElementSelector, ScreenshotResult, UINode, UITreeResult } from "@capsulate/sdk";
+import type { ElementSelector, RunResult, ScreenshotResult, UINode, UITreeResult } from "@capsulate/sdk";
 import { withClient } from "./_shared.js";
 import { result, success, info, out, isJsonMode, table, trunc, fmtBytes } from "../output.js";
 
@@ -368,6 +368,16 @@ export function registerComputerUse(program: Command): void {
       }),
     );
 
+  program
+    .command("result <id>")
+    .description("Show a run's result: each step with its check, the verdict and the recording (kept after the capsule ends)")
+    .action((id: string, _o, command: Command) =>
+      withClient(command, async (client) => {
+        const r = await client.capsules.result(id);
+        result(r, (d: RunResult) => renderResult(d));
+      }),
+    );
+
   // ── checkpoint / rollback (Phase CU.3): snapshot-backed safety net for agents ──
 
   const cp = program.command("checkpoint").description("Checkpoint a capsule's disk so an agent can roll back");
@@ -462,6 +472,52 @@ function parseRegion(s?: string): { x?: number; y?: number; w?: number; h?: numb
 function shotSize(s: ScreenshotResult): string {
   const r = s.region;
   return `${s.width ?? "?"}x${s.height ?? "?"}` + (s.scale ? `, scale ${s.scale}` : "") + (r ? `, region ${r.x},${r.y} ${r.w}x${r.h}` : "");
+}
+
+/** A run's result in a terminal (FEAT-43): the verdict, the steps with their checks, the recordings. */
+export function renderResult(d: RunResult): string {
+  const c = d.checks ?? { total: 0, passed: 0, failed: 0, verdict: "none" };
+  const verdict =
+    c.total === 0
+      ? "· No checks ran"
+      : c.failed === 0
+        ? `✓ ${c.total === 1 ? "The check held" : `All ${c.total} checks held`}`
+        : `✗ ${c.failed} of ${c.total} check${c.total === 1 ? "" : "s"} failed`;
+  const lines = [
+    verdict,
+    `  capsule ${d.sessionId}  ${d.templateId ?? ""}  ${d.active ? "running" : `ended (${d.status})`}${d.recording ? "  recording the screen" : ""}`,
+  ];
+  if (d.resultUrl) lines.push(`  result ${d.resultUrl}`);
+  const steps = d.steps ?? [];
+  lines.push("", `Steps (${steps.length}${d.stepsFrom && d.stepsFrom !== "none" ? `, ${d.stepsFrom}` : ""}${d.truncated ? ", the last 2000" : ""}):`);
+  if (steps.length === 0) lines.push("  (none)");
+  for (const e of steps) {
+    const det = (e.detail ?? {}) as Record<string, any>;
+    const time = (e.at ?? "").slice(11, 19);
+    if (e.action === "capsule_actions") {
+      const why = det.stopReason ? `, stopped: ${det.stopReason}` : "";
+      lines.push(`  ${time}  run actions  ${det.completed ?? 0} of ${det.total ?? 0} steps${why}`);
+      for (const s of Array.isArray(det.steps) ? det.steps : []) {
+        const check = s.check ? `  check ${s.check.do} ${s.check.ok ? "held" : "failed"}` : "";
+        lines.push(`            ${s.ok ? "✓" : "✗"} ${s.do} ${s.ms} ms${s.code ? ` ${s.code}` : ""}${check}`);
+      }
+      continue;
+    }
+    const what = det.cmd ?? det.path ?? det.url ?? det.name ?? "";
+    lines.push(`  ${time}  ${e.action.replace(/^capsule_/, "").replace(/_/g, " ")}  ${trunc(String(what), 80)}`.trimEnd());
+  }
+  const recs = d.recordings ?? [];
+  if (recs.length) {
+    lines.push("", "Recordings:");
+    for (const r of recs) {
+      lines.push(`  ${r.id}  ${r.kind ?? ""}  ${fmtBytes(Number(r.bytes ?? 0))}${r.expiresAt ? `  deleted on ${String(r.expiresAt).slice(0, 10)}` : ""}`);
+    }
+  }
+  if (d.runs?.length) {
+    lines.push("", "Skill runs:");
+    for (const run of d.runs as any[]) lines.push(`  ${run.runId}  ${run.status}  ${run.skillName ?? ""}`.trimEnd());
+  }
+  return lines.join("\n");
 }
 
 function renderTree(d: UITreeResult): string {

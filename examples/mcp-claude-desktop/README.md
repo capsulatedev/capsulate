@@ -42,10 +42,10 @@ downloads the package, which takes a few seconds; after that the server starts i
 ## Expected cost
 
 Setting it up costs nothing. What the assistant then does costs whatever the capsules it opens
-cost, at size `1c2g` (Micro) 0.2 credits per minute:
+cost, at size `1c2g` (Micro) 8 credits an hour:
 
 ```
-0.2 credits/minute x 10 minutes of a conversation with a capsule open = 2 credits = 0.02 USD
+8 credits/hour x 10 minutes of a conversation with a capsule open = about 1.3 credits = about 0.013 USD
 ```
 
 The risk here is not the rate, it is a capsule left running. Tell the assistant to destroy the

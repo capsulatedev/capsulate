@@ -57,6 +57,7 @@ import type {
   ScreenInfoResult,
   UIElement,
   TraceResult,
+  RunResult,
   RunReport,
   RunArtifact,
   ControlStatus,
@@ -357,6 +358,14 @@ export class Capsule {
   }
 
   /**
+   * The run's result: each step with its check, the verdict, the screen recording and the skill runs. Live while
+   * the capsule runs, and kept after it ends as long as its recordings. A person opens it at `resultUrl`.
+   */
+  result(): Promise<RunResult> {
+    return I.getResult(this.ctx.http, this.id);
+  }
+
+  /**
    * Assemble a provable "run report": the action trace + the capsule's recordings +
    * (optionally) the declared output files pulled out of the guest as deliverables.
    * The agent does the work, then hands back report() = recording + trace + artifacts.
@@ -446,6 +455,7 @@ export class Capsule {
   suspend(): Promise<unknown> {
     return this.ctx.http.post(`/sessions/${encodeURIComponent(this.id)}/suspend`);
   }
+  /** Resume a suspended capsule. A sleeping persistent computer also wakes by itself on the next call to it. */
   resume(): Promise<unknown> {
     return this.ctx.http.post(`/sessions/${encodeURIComponent(this.id)}/resume`);
   }

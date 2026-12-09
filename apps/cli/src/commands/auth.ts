@@ -51,7 +51,7 @@ async function keyLogin(baseUrl: string, cfg: CliConfig, key: string, teamName?:
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Browser (device) sign-in: print a link + code, open the browser, poll until approved. */
-async function webLogin(baseUrl: string, cfg: CliConfig): Promise<void> {
+export async function webLogin(baseUrl: string, cfg: CliConfig): Promise<void> {
   const start = await startDeviceLogin(baseUrl, { hostname: hostname(), client: `cli/${cliVersion()}` });
   // Written straight to stderr so the link is visible even with --json.
   process.stderr.write(`Open this link in your browser and approve the sign-in:\n\n  ${start.verificationUrl}\n\n`);

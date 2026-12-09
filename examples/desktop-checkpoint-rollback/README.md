@@ -54,13 +54,13 @@ pool cold boots instead, which takes longer.
 
 ## Expected cost
 
-Two capsules, because the rollback creates the second one. Size `1c2g` (Micro) is 0.2 credits
-per minute, and both are alive for well under a minute, so budget one minute each:
+Two capsules, because the rollback creates the second one. Size `1c2g` (Micro) is 8 credits
+an hour, and both are alive for well under a minute, so budget one minute each:
 
 ```
-0.2 credits/minute x 1 minute (original)  = 0.2 credits
-0.2 credits/minute x 1 minute (restored)  = 0.2 credits
-                                   total  = 0.4 credits = 0.004 USD
+8 credits/hour x 1 minute (original)  = about 0.13 credits
+8 credits/hour x 1 minute (restored)  = about 0.13 credits
+                               total  = about 0.27 credits = about 0.003 USD
 ```
 
 The checkpoint itself is storage, metered at about 0.05 USD per GB-month while it is held. Held

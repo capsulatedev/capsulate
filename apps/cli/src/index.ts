@@ -2,6 +2,7 @@
 // cap — the Capsulate CLI. Launch and drive cloud sandboxes (capsules) from your
 // terminal, with full parity to the dashboard and API.
 //
+//   cap init                       sign in, offer the skill to coding agents, launch and watch a desktop
 //   cap login --api-key cap_live_...
 //   cap launch -t ubuntu-22.04-headless -s 2c4g --wait
 //   cap exec <id> -- python3 -c "print(42)"
@@ -30,6 +31,7 @@ import { registerLive } from "./commands/live.js"; // Phase LCU — live compute
 import { registerSkills } from "./commands/skills.js"; // Phase SK — skills
 import { registerInbox, registerRuns } from "./commands/runs.js"; // Phase SK — runs of skills, the inbox
 import { registerLessons } from "./commands/lessons.js"; // Phase SK — lessons
+import { registerInit } from "./commands/init.js"; // FEAT-42: zero to a watched desktop
 
 const program = new Command();
 
@@ -44,6 +46,7 @@ program
   .option("--team <id>", "Team id (overrides config/env)")
   .configureHelp({ sortSubcommands: true });
 
+registerInit(program);
 registerAuth(program);
 registerCapsules(program);
 registerComputerUse(program);
@@ -65,6 +68,7 @@ program.addHelpText(
   "after",
   `
 Examples:
+  $ cap init                               # sign in, add the skill to your coding agent, watch a desktop
   $ cap login --api-key cap_live_xxx
   $ cap launch -t ubuntu-22.04-headless -s 2c4g --wait
   $ cap exec sess-abc ls -la /workspace

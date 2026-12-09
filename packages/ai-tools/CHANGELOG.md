@@ -2,6 +2,14 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.8.0 (2026-12-09)
+
+- `capsulate_get_result`: a run's result, each step's check and the verdict (passed, failed or none), the recordings with when they are deleted, and `resultUrl`, the page a person opens. Works after the capsule ended.
+- `capsulate_launch_capsule` takes `record` (record a Linux desktop's screen onto the run's result page; `false` turns the server's default off) and returns `resultUrl`, and `recorded` when the screen records.
+- `capsulate_launch_capsule` takes `allow` (a network allowlist of IPv4 addresses, CIDR ranges and domain names, at most 64; `[]` for no internet), `persistent` and `idleMinutes` (a persistent computer that sleeps when idle and wakes on the next call; 5 to 1440 minutes, default 15). The result carries `egress`, `persistent` and `idleMinutes` when set. `idleMinutes` without `persistent` is answered as `bad_request` and nothing is sent.
+- `@capsulate/ai-tools/claude`: a Capsulate desktop capsule as the computer for Claude computer use. `CapsulateComputerToolset` is a driver for the Anthropic SDK's `computer_toolset_20260801` (pass it in `tools` to the tool runner); `CapsulateComputerTool20251124` answers the earlier `computer_20251124` tool. Screenshots fit the model's image limits and every point is mapped back to the display; 13 of the 17 actions run, and the four the capsule cannot do yet are declared off. Needs `@anthropic-ai/sdk` 1.x, an optional peer dependency. Example: `examples/claude-computer-use`.
+- Takes the SDK's https-only base URL rule: the API key goes only to `https://`, or `http://` on a loopback host, unless `CAPSULATE_ALLOW_INSECURE_BASE_URL=1`.
+
 ## 0.7.1 (2026-11-14)
 
 - Takes `@capsulate/sdk` 0.7.1: waiting on a run survives a dropped poll, and an id of `.` or `..` is refused before any request is sent. The tools are unchanged.

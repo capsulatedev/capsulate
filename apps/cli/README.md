@@ -3,6 +3,26 @@
 Launch and drive isolated cloud sandboxes ("capsules") from your terminal. Full
 parity with the Capsulate dashboard and API.
 
+## Start in one command
+
+```bash
+npx @capsulate/cli@latest init
+```
+
+`cap init` signs you in through the browser (or keeps the credential you already have),
+offers to install the Capsulate skill for Claude Code and other agents that read
+`~/.agents/skills`, launches a Linux desktop and opens a view-only link so you can
+watch it. Run it again at any time: it skips what is already done.
+
+```bash
+cap init --yes                 # install the skill without asking
+cap init --no-skill            # skip the skill
+cap init --no-launch           # sign in and install the skill only
+cap init -s 1c2g --ttl 30      # choose the size and how long the watch link lasts
+cap init --no-open             # print the watch link instead of opening it
+cap init --invite <link>       # open your invite link first, then sign in
+```
+
 ## Install
 
 ```bash
@@ -27,6 +47,9 @@ Credentials live in `~/.capsulate/config.json`. You can also use env vars
 
 ```bash
 cap launch -t ubuntu-22.04-headless -s 2c4g --wait   # launch + wait for ACTIVE
+cap launch -t ubuntu --allow pypi.org "*.pythonhosted.org"   # only these destinations (0.8.0)
+cap launch -t ubuntu --no-network                     # no internet at all (0.8.0)
+cap launch -t ubuntu --persistent --idle-minutes 30   # a computer that sleeps when idle (0.8.0)
 cap ls                                                # list active capsules
 cap exec <id> python3 -c "print(42)"               # run a command
 cap run <id> "print(40+2)" --lang python              # run a snippet
@@ -60,7 +83,8 @@ for the full option list, or `cap docs` to open the documentation.
 | Browser | `browser <id> <verb>` (open, navigate, tabs, snapshot, click, fill, select, press, scroll, wait, text, eval, screenshot) |
 | Live | `live`, `control` (take, release, pace), `handoff`, `say` |
 | Snapshots | `snapshot create/list/delete/restore` |
-| Recordings | `record start/stop/status/list/download` |
+| Recordings | `record start/stop/status/list/download/all/rm/policy` |
+| Results | `result <id>`: a run's verdict, each step with its check, the recordings and the result page link |
 | Volumes | `volume create/list/get/delete/attach/detach` |
 | Sharing | `share create/list/revoke`, `port forward/rm` |
 | Catalog | `catalog`, `bundles`, `templates`, `pricing`, `availability` |

@@ -60,12 +60,13 @@ export function registerLessons(program: Command): void {
     .option("--skill <name>", "A skill this lesson teaches or improves")
     .option("--video", "Record a video of the screen too (Linux capsules; a pause ends a part)")
     .option("--voice", "The teacher explains out loud: the console records the microphone and it becomes text")
+    .option("--language <code>", "With --voice: the language the teacher speaks, such as fa or en (guessed when left out)")
     .option("--no-keyframes", "Take no screenshots at clicks and window changes")
     .action((sessionId: string, title: string, _o, command: Command) =>
       withClient(command, async (client) => {
-        const o = command.opts<{ goal?: string; mode?: string; skill?: string; video?: boolean; voice?: boolean; keyframes?: boolean }>();
+        const o = command.opts<{ goal?: string; mode?: string; skill?: string; video?: boolean; voice?: boolean; language?: string; keyframes?: boolean }>();
         if (o.mode !== "human" && o.mode !== "ai") throw new Error("--mode is human or ai");
-        const l = await client.lessons.start({ sessionId, title, goal: o.goal, mode: o.mode, skillId: o.skill, video: o.video, voice: o.voice, noKeyframes: o.keyframes === false });
+        const l = await client.lessons.start({ sessionId, title, goal: o.goal, mode: o.mode, skillId: o.skill, video: o.video, voice: o.voice, voiceLanguage: o.voice ? o.language : undefined, noKeyframes: o.keyframes === false });
         result(l, (x: Lesson) => `Lesson ${x.lessonId} records on ${x.sessionId}. Finish it: cap lesson finish ${x.lessonId}`);
       }),
     );

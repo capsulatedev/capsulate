@@ -19,6 +19,39 @@ export interface HttpConfig {
   headers?: Record<string, string>;
   /** Optional User-Agent suffix (e.g. "cap-cli/0.1.0"). */
   userAgent?: string;
+  /** Allow a plain http:// base URL on a host that is not loopback (see checkBaseUrl). */
+  allowInsecureBaseUrl?: boolean;
+}
+
+/**
+ * True for the loopback hosts a plain http:// base URL may use: localhost, 127.0.0.0/8 and ::1.
+ */
+export function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
+/**
+ * Credentials go only to an https:// origin (SEC-41). Plain http:// is accepted for a loopback
+ * host (local development and tests), or anywhere when the caller opts in with
+ * `allowInsecureBaseUrl` or CAPSULATE_ALLOW_INSECURE_BASE_URL=1. Throws before anything is sent.
+ */
+export function checkBaseUrl(baseUrl: string, allowInsecure = false): void {
+  let u: URL;
+  try {
+    u = new URL(baseUrl);
+  } catch {
+    throw new Error(`Invalid Capsulate base URL "${baseUrl}": expected an origin like https://api.capsulate.dev.`);
+  }
+  if (u.protocol === "https:") return;
+  if (u.protocol === "http:" && (allowInsecure || isLoopbackHost(u.hostname))) return;
+  if (u.protocol === "http:") {
+    throw new Error(
+      `Refusing to send Capsulate credentials over plain http to ${u.host}. Use https://, ` +
+        `or set CAPSULATE_ALLOW_INSECURE_BASE_URL=1 if you really mean it.`,
+    );
+  }
+  throw new Error(`Invalid Capsulate base URL "${baseUrl}": the scheme must be https:.`);
 }
 
 export interface RequestOptions {
@@ -40,6 +73,7 @@ export class Http {
     if (!cfg.apiKey && !cfg.token) {
       throw new CapsulateAuthError();
     }
+    checkBaseUrl(cfg.baseUrl, cfg.allowInsecureBaseUrl);
     this.cfg = cfg;
     this.base = cfg.baseUrl.replace(/\/+$/, "") + "/api/v1";
     const f = cfg.fetch ?? globalThis.fetch;

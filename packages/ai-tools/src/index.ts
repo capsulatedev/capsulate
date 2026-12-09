@@ -67,11 +67,54 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
         template: z.string().optional().describe("Template/OS id, e.g. 'ubuntu-22.04-headless' (not needed with skill)"),
         size: z.string().optional().describe("Resource size, default '2c4g' (or the skill's)"),
         skill: z.string().optional().describe("Launch a skill's environment and run its setup"),
+        allow: z
+          .array(z.string())
+          .max(64)
+          .optional()
+          .describe(
+            "Network allowlist: the capsule can open connections only to these IPv4 addresses, CIDR ranges and domain names, e.g. [\"pypi.org\", \"*.pythonhosted.org\", \"140.82.112.0/20\"] ([] = no internet). It resolves only the listed names. Omit for the default network. The screen and computer use keep working.",
+          ),
+        persistent: z
+          .boolean()
+          .optional()
+          .describe(
+            "Keep this computer: no time limit, it sleeps after idleMinutes without use and wakes with its files, apps and sign-ins on the next call to it. Asleep, only its disk and memory are billed. Linux only, and only for a team whose plan includes persistent computers (otherwise refused).",
+          ),
+        idleMinutes: z
+          .number()
+          .int()
+          .min(5)
+          .max(1440)
+          .optional()
+          .describe("With persistent, minutes without use before it sleeps (default 15)"),
+        record: z
+          .boolean()
+          .optional()
+          .describe("Record the screen of a Linux desktop run from launch to the end, onto its result page. Omit for the server's default (on for desktops where the server records by default); false turns it off for this run."),
       }),
-      execute: async ({ template, size, skill }) => {
+      execute: async ({ template, size, skill, allow, persistent, idleMinutes, record }) => {
         if (!template && !skill) return { ok: false, error: "bad_request", message: "give template, or skill" };
-        const c = await cap.capsules.launch({ template, size: size ?? (skill ? undefined : "2c4g"), skill });
-        return { sessionId: c.id, status: c.status, ...(c.data.skill ? { skill: c.data.skill } : {}) };
+        if (idleMinutes !== undefined && !persistent) {
+          return { ok: false, error: "bad_request", message: "idleMinutes needs persistent: true" };
+        }
+        const c = await cap.capsules.launch({
+          template,
+          size: size ?? (skill ? undefined : "2c4g"),
+          skill,
+          egress: allow ? { allow } : undefined,
+          persistent: persistent || undefined,
+          idleMinutes,
+          record,
+        });
+        return {
+          sessionId: c.id,
+          status: c.status,
+          ...(c.data.recorded ? { recorded: true } : {}),
+          ...(c.data.resultUrl ? { resultUrl: c.data.resultUrl } : {}),
+          ...(c.data.skill ? { skill: c.data.skill } : {}),
+          ...(c.data.egress ? { egress: c.data.egress } : {}),
+          ...(c.data.persistent ? { persistent: true, idleMinutes: c.data.idleMinutes ?? 15 } : {}),
+        };
       },
     },
     {
@@ -295,6 +338,23 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
       execute: async ({ sessionId }) => {
         const t = await cap.capsules.trace(sessionId);
         return { count: t.count, events: t.events };
+      },
+    },
+    {
+      name: "capsulate_get_result",
+      description:
+        "Get the result of a run on a capsule: each step with its check (every run_actions step's expect, and the check steps of skill runs), the verdict (passed, failed or none), its recordings, and resultUrl, the page a person opens to see it. Works after the capsule was destroyed too. Use it to report what you did and whether it held.",
+      parameters: z.object({ sessionId: z.string() }),
+      execute: async ({ sessionId }) => {
+        const r = await cap.capsules.result(sessionId);
+        return {
+          resultUrl: r.resultUrl,
+          active: r.active,
+          checks: r.checks,
+          recorded: r.recorded,
+          steps: r.steps.length,
+          recordings: r.recordings.map((x) => ({ id: x.id, kind: x.kind, expiresAt: x.expiresAt })),
+        };
       },
     },
     // ---- live computer use (Phase LCU): a person watches the same screen and can take turns ----
