@@ -3,6 +3,7 @@
 // Capsule handle (capsule.exec(…)); they share one implementation (interaction.ts).
 
 import { Browser } from "../browser.js";
+import { Phone } from "../phone.js";
 import { runActions, type RunActionsOptions, type RunActionsResult, type RunStep } from "../actions.js";
 import { postLaunch } from "../launch.js";
 import type { ClientContext } from "../internal.js";
@@ -176,6 +177,11 @@ export class Capsules {
   /** The browser fast path of a desktop capsule: the agent's own Chrome, driven at page speed (LCU M2). */
   browser(sessionId: string): Browser {
     return new Browser(this.ctx.http, sessionId);
+  }
+
+  /** The phone of an Android capsule: the computer-use verbs with surface "android" (FEAT-44). */
+  phone(sessionId: string): Phone {
+    return new Phone(this.ctx.http, sessionId);
   }
   /** Several steps in one call, stopping at the first that fails (LCU M2.4). */
   runActions(sessionId: string, steps: RunStep[], opts?: RunActionsOptions): Promise<RunActionsResult> {

@@ -19,13 +19,13 @@ Add `--json` to any command for machine-readable output.
 ## Start, use, stop
 
 ```bash
-cap launch -t ubuntu-desktop -s 2c4g --wait      # a Linux desktop (Ubuntu 22.04, Xfce, Firefox, Chrome, Python)
+cap launch -t ubuntu-desktop -s 1c2g --wait      # a Linux desktop (Ubuntu 22.04, Xfce, Firefox, Chrome, Python)
 cap launch -t ubuntu -s 1c2g --wait              # headless Linux, for commands only
 cap ls                                           # running capsules and their ids
 cap capsule destroy <id>                         # stop it and its billing
 ```
 
-Free accounts run sizes 1c512m and 1c2g and one capsule at a time; if `2c4g` is refused, use `-s 1c2g`.
+Free accounts run sizes 1c512m and 1c2g; bigger sizes (`2c4g` and up) need a purchase.
 
 ## Work through commands first
 

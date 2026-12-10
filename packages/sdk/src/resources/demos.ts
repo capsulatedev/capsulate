@@ -16,7 +16,7 @@ export class Demos {
       teamId,
       name: opts.name,
       templateId: opts.templateId,
-      size: opts.size ?? "2c4g",
+      size: opts.size ?? "1c2g", // BUG-94: a size every plan runs
       region: opts.region,
       permission: opts.permission ?? "interactive",
       ttlMinutes: opts.ttlMinutes ?? 30,

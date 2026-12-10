@@ -1,12 +1,13 @@
 // The high-level Capsule handle — a fluent object returned by capsules.create()/get()
 // so you can drive a single capsule without repeating its id:
 //
-//   const c = await cap.capsules.create({ template: "ubuntu-22.04-headless", size: "2c4g" });
+//   const c = await cap.capsules.create({ template: "ubuntu-22.04-headless", size: "1c2g" });
 //   await c.exec(["python3", "-c", "print(42)"]);
 //   await c.writeFile("/workspace/app.py", "print('hi')");
 //   await c.destroy();
 
 import { Browser } from "./browser.js";
+import { Phone } from "./phone.js";
 import { postLaunch } from "./launch.js";
 import { runActions, type RunActionsOptions, type RunActionsResult, type RunStep } from "./actions.js";
 import type { ClientContext } from "./internal.js";
@@ -123,6 +124,11 @@ export class Capsule {
   /** The browser fast path: this capsule's agent Chrome, driven at page speed (LCU M2). */
   get browser(): Browser {
     return new Browser(this.ctx.http, this.id);
+  }
+
+  /** The phone of an Android capsule (template android-14-desktop): taps, typing, keys and its element tree. */
+  get phone(): Phone {
+    return new Phone(this.ctx.http, this.id);
   }
 
   /** Several steps in one call: they run back to back on the server and the run stops at the first that fails
@@ -449,7 +455,12 @@ export class Capsule {
 
   // ---- lifecycle ----
   async refresh(): Promise<this> {
+    const before = this.data;
     this.data = await this.ctx.http.get<CapsuleData>(`/sessions/${encodeURIComponent(this.id)}`);
+    // SEC-151: the API never gives an API key the login again after the launch, so keep the launch's.
+    for (const f of ["ephemeralSshKey", "ephemeralSshCert", "ephemeralPassword"] as const) {
+      if (!this.data[f] && before?.[f]) this.data[f] = before[f];
+    }
     return this;
   }
   suspend(): Promise<unknown> {

@@ -60,6 +60,7 @@ For a self-hosted or non-default deployment, also set
 | --- | --- |
 | `capsulate_screenshot` | See the screen (returns an image; `format: "jpeg"`, a `scale` or a region make it smaller) |
 | `capsulate_screen_info` | The screen's size, the pointer and the active window |
+| `capsulate_phone` | The phone of an Android capsule: screenshot, tap, swipe, type in any script, back, home, its element tree, in the phone's own pixels |
 | `capsulate_click` / `capsulate_move` / `capsulate_drag` / `capsulate_scroll` | Pointer |
 | `capsulate_type` / `capsulate_key` | Keyboard |
 | `capsulate_ui_tree` | Read the accessibility tree (AT-SPI on Linux, UI Automation on Windows) with clickable centers |

@@ -15,6 +15,7 @@
 
 import { z, type ZodTypeAny } from "zod";
 import { Capsulate, CapsulateError, type CapsulateOptions } from "@capsulate/sdk";
+import { phoneToolSpec, PHONE_GUIDANCE } from "./phone.js";
 
 export interface ToolSpec<P extends ZodTypeAny = ZodTypeAny> {
   name: string;
@@ -41,6 +42,9 @@ async function orNotDone<T>(p: Promise<T>): Promise<T | { ok: false; error: stri
  * How to work in a capsule (Phase HYB): put it in your agent's system prompt next to the tools. The same guidance the
  * Capsulate MCP server gives its clients.
  */
+/** The size a launch gets when the model names none (BUG-94): 1c2g, the API's default, which every plan runs. */
+export const DEFAULT_SIZE = "1c2g";
+
 export const CAPSULATE_GUIDANCE = [
   "Work through commands first: files, installs, settings, scripts and data go through capsulate_exec, capsulate_write_file, capsulate_read_file and capsulate_run_code (one call, a fraction of a second). Use the screen for what has no command route (an app's own window), for what the person must see, and for handoffs.",
   "On Windows, run PowerShell: capsulate_exec with ['powershell.exe', '-Command', '<script>'] or capsulate_run_code with lang 'powershell'.",
@@ -51,6 +55,7 @@ export const CAPSULATE_GUIDANCE = [
   "When you learned something worth keeping (an application's layout, steps you repeated, a trap you hit and how you got past it), save it (capsulate_skills action 'save'): a name and a description that says when to use it, instructions in plain words, procedures with the steps as run_actions steps using {{param}} placeholders, and traps with their fix. A new skill's first version is current; a later version is proposed until the owner approves it. Never put passwords, keys or personal data in a skill.",
   "To learn an application: start a lesson (capsulate_lesson action 'start', mode 'ai', a goal), explore toward the goal, add a note whenever you learn something or get past a trap, then finish it, read its digest (action 'get') and save the skill (capsulate_skills action 'save').",
   "To use a skill: launch its environment (capsulate_launch_capsule with skill), then run its procedure with capsulate_skill_run (in the background, no time limit; it asks you only where the skill leaves a decision open), or call procedures from capsulate_run_actions with {do: 'use', procedure, args}. When a run waits for help, look at the screen and continue it: retry, skip, or the steps that work instead (kept as a proposed fix).",
+  PHONE_GUIDANCE,
 ].join("\n");
 
 /** Build the Capsulate agent tool specs bound to a client (or client options). */
@@ -65,7 +70,7 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
         "With skill, the capsule is the skill's environment (its saved template with the software set up) and the skill's setup procedure has run.",
       parameters: z.object({
         template: z.string().optional().describe("Template/OS id, e.g. 'ubuntu-22.04-headless' (not needed with skill)"),
-        size: z.string().optional().describe("Resource size, default '2c4g' (or the skill's)"),
+        size: z.string().optional().describe("Resource size, default '1c2g' (or the skill's), which every plan runs; free accounts run 1c512m and 1c2g"),
         skill: z.string().optional().describe("Launch a skill's environment and run its setup"),
         allow: z
           .array(z.string())
@@ -99,7 +104,7 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
         }
         const c = await cap.capsules.launch({
           template,
-          size: size ?? (skill ? undefined : "2c4g"),
+          size: size ?? (skill ? undefined : DEFAULT_SIZE),
           skill,
           egress: allow ? { allow } : undefined,
           persistent: persistent || undefined,
@@ -239,6 +244,15 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
           if (r.backend === "none") return { ok: false, error: "no accessibility backend" };
           if (!r.matches.length) return { ok: false, error: "element not found" };
           el = r.matches[0];
+        }
+        // BUG-93: the best match is behind another window; clicking its point would hit that window instead.
+        if (el.states?.includes("occluded")) {
+          return {
+            ok: false,
+            error:
+              "the element is behind another window (a dialog or the active window covers it); act in that window first, or close it",
+            element: { role: el.role, name: el.name, cx: el.cx, cy: el.cy },
+          };
         }
         await cap.capsules.click(sessionId, el.cx, el.cy, { button, count });
         return { ok: true, clicked: { role: el.role, name: el.name, cx: el.cx, cy: el.cy } };
@@ -605,6 +619,11 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
       parameters: z.object({ sessionId: z.string() }),
       execute: async ({ sessionId }) => cap.capsules.screenInfo(sessionId),
     },
+    // ---- the phone of an Android capsule (FEAT-44) ----
+    (() => {
+      const phone = phoneToolSpec(cap);
+      return { ...phone, execute: (a: Parameters<typeof phone.execute>[0]) => orNotDone(phone.execute(a)) };
+    })(),
     // ---- several steps in one call (LCU M2.4) ----
     {
       name: "capsulate_run_actions",

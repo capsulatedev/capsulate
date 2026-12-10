@@ -4,7 +4,7 @@
 //   import { Capsulate } from "@capsulate/sdk";
 //   import { CapsulateComputerToolset } from "@capsulate/ai-tools/claude";
 //
-//   const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+//   const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "1c2g" });
 //   const computer = new CapsulateComputerToolset(capsule, { confirm: myApproval });
 //   const runner = new Anthropic().beta.messages.toolRunner({ model: "claude-opus-5-5", tools: [computer], ... });
 //

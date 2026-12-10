@@ -2,6 +2,13 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.1 (2026-12-10)
+
+- `capsulate_launch` defaults to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).
+- No tool answer carries a capsule's SSH key, its certificate or the desktop password (SEC-151). `capsulate_get` returned the whole capsule record, so the private key landed in the agent's context and transcript; it now says, under `login`, that the login is not given to agents and where a person finds it.
+- `capsulate_phone` action `screen_size` (FEAT-59): `{preset}` (`phone`, `phone-large`, `tablet`, `tablet-landscape`) or `{width, height, dpi}` changes the phone's screen size; the answer says the new size and that coordinates follow it.
+- `capsulate_phone` (FEAT-44): the phone of an Android capsule, in the phone's own pixels. Screenshot, tap, long press, swipe (with hold), scroll, type in any script, keys and chords, back, home, recents, its element tree, find, wait, tap an element and element actions. It never falls back to the desktop. A phone still waking up after a take is waited for (up to 60 s, through the SDK).
+
 ## 0.8.0 (2026-12-09)
 
 - `capsulate_result`: a run's result, each step with its check, the verdict (passed, failed or none), the checks that failed, the recordings with when they are deleted, the skill runs, and `resultUrl`, the page a person opens. Works after the capsule ended, as long as its recordings are kept.

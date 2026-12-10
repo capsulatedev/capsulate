@@ -19,8 +19,10 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { Capsulate, CapsulateError, type ScreenshotResult } from "@capsulate/sdk";
 import { registerLiveTools, LIVE_INSTRUCTIONS, WORK_INSTRUCTIONS } from "./tools-live.js";
+import { LOGIN_NOTE, withoutLogin } from "./secrets.js";
 import { registerBrowserTools, BROWSER_INSTRUCTIONS } from "./tools-browser.js";
 import { registerActionTools, ACTIONS_INSTRUCTIONS } from "./tools-actions.js";
+import { registerPhoneTools, PHONE_INSTRUCTIONS } from "./tools-phone.js";
 import { registerInboxTool, registerLessonTool, registerRunTools, registerSkillTools, SKILLS_INSTRUCTIONS } from "./tools-skills.js";
 
 /// keyFromFile reads CAPSULATE_API_KEY_FILE: a bare key, or a dotenv-style CAPSULATE_API_KEY=... line.
@@ -52,19 +54,21 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.8.0",
+  userAgent: "capsulate-mcp/0.8.1",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.8.0" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.8.1" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}
+${PHONE_INSTRUCTIONS}
 ${SKILLS_INSTRUCTIONS}` });
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
+// Every answer leaves a capsule's login out, whichever tool carries a capsule record (SEC-151).
 function ok(data: unknown): TextResult {
-  const text = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  const text = typeof data === "string" ? data : JSON.stringify(data, withoutLogin, 2);
   return { content: [{ type: "text", text }] };
 }
 
@@ -117,6 +121,9 @@ function shotNote(s: ScreenshotResult): string {
 }
 
 // Shared schema fragment: opt-in post-action screenshot for the input verbs.
+/** The size a launch gets when it names none (BUG-94): 1c2g, the API's default, which every plan runs. */
+const DEFAULT_SIZE = "1c2g";
+
 const shotSchema = {
   screenshot: z.boolean().optional().describe("Capture a screenshot after the action and return it"),
   screenshotDelayMs: z
@@ -135,11 +142,11 @@ server.registerTool(
       "Launch a new isolated cloud sandbox (capsule) and (by default) wait until it is ready. Returns the capsule id and connection info. Use the returned sessionId for exec/files/etc. With skill, the capsule is the skill's environment (its saved template with the software set up) and the skill's setup procedure has run, so you can use its procedures right away.",
     inputSchema: {
       template: z.string().optional().describe("Template / OS / bundle id, e.g. 'ubuntu-22.04-headless' (not needed with skill)"),
-      size: z.string().optional().describe("Resource size, e.g. '2c4g' (default, or the skill's)"),
+      size: z.string().optional().describe("Resource size: '1c2g' by default (or the skill's), which every plan runs; free accounts run 1c512m and 1c2g, paid ones up to 8c16g"),
       skill: z.string().optional().describe("Launch a skill's environment and run its setup (a skill name from capsulate_skills)"),
       skillVersion: z.number().int().positive().optional().describe("With skill: launch this version (default the current one)"),
       region: z.string().optional().describe("Region hint; omit for automatic placement"),
-      bundle: z.string().optional().describe("Software bundle (Bucket B) id to launch from"),
+      bundle: z.string().optional().describe("Software bundle id to launch from (a ready-made app set on top of the template)"),
       snapshot: z.string().optional().describe("Snapshot/template id to restore from"),
       env: z.record(z.string()).optional().describe("Environment variables to inject"),
       allow: z
@@ -174,7 +181,7 @@ server.registerTool(
       if (!args.template && !args.skill) throw new Error("Give template, or skill to launch a skill's environment.");
       const opts = {
         template: args.template,
-        size: args.size ?? (args.skill ? undefined : "2c4g"),
+        size: args.size ?? (args.skill ? undefined : DEFAULT_SIZE),
         skill: args.skill,
         skillVersion: args.skillVersion,
         region: args.region,
@@ -228,13 +235,13 @@ server.registerTool(
   "capsulate_get",
   {
     title: "Get a capsule",
-    description: "Fetch a capsule's full details by id.",
+    description: "Fetch a capsule's details by id: status, template, size, region, connection address and ports, times. Never its SSH key or desktop password.",
     inputSchema: { sessionId: z.string() },
   },
   async (args) => {
     try {
       const c = await cap.capsules.get(args.sessionId);
-      return ok(c.data);
+      return ok({ ...c.data, login: LOGIN_NOTE });
     } catch (e) {
       return err(e);
     }
@@ -567,6 +574,9 @@ registerBrowserTools({ server, cap, ok, err, withShot });
 
 // ---- several steps in one call (LCU M2.4): run_actions ----
 registerActionTools({ server, cap, ok, err, withShot });
+
+// ---- the phone of an Android capsule (FEAT-44) ----
+registerPhoneTools({ server, cap, ok, err });
 
 // ---- skills (Phase SK): what was learned before, and what the model learned ----
 registerSkillTools({ server, cap, ok, err, withShot });

@@ -49,7 +49,7 @@ export function registerExtras(program: Command): void {
     .action((snapshotId: string, _o, command: Command) =>
       withClient(command, async (client) => {
         const local = command.opts<{ template: string; size?: string; wait?: boolean }>();
-        const opts = { template: local.template, size: local.size ?? "2c4g", snapshot: snapshotId };
+        const opts = { template: local.template, size: local.size ?? "1c2g", snapshot: snapshotId };
         const c = local.wait ? await client.capsules.launch(opts) : await client.capsules.create(opts);
         result(c.data, (d: any) => `✓ Restored into ${d.sessionId} (${d.status})`);
       }),

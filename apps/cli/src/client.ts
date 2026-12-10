@@ -12,9 +12,10 @@ export interface GlobalOpts {
   baseUrl?: string;
   team?: string;
   json?: boolean;
+  showSecrets?: boolean;
 }
 
-const VERSION = "0.8.0";
+const VERSION = "0.8.1";
 
 export interface Resolved {
   client: Capsulate;

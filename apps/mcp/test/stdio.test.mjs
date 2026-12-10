@@ -11,6 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 const SERVER = fileURLToPath(new URL("../dist/index.js", import.meta.url));
@@ -123,4 +124,57 @@ test("without an API key the server exits with a clear message", async () => {
   const code = await server.exited;
   assert.equal(code, 1);
   assert.match(server.stderr(), /CAPSULATE_API_KEY is not set/);
+});
+
+// SEC-151: capsulate_get put the capsule's SSH private key and desktop password into the agent's context. A fake API
+// on localhost answers the capsule record with its login, as the API did for a key with capsule:exec.
+const PRIVATE_KEY = "-----BEGIN OPENSSH PRIVATE KEY-----\nnot-a-real-key-sec151\n-----END OPENSSH PRIVATE KEY-----";
+const CERT = "ssh-ed25519-cert-v01@openssh.com not-a-real-cert-sec151";
+const PASSWORD = "not-a-real-password-sec151";
+
+async function fakeApi() {
+  const record = {
+    sessionId: "sess-sec151",
+    status: "ACTIVE",
+    templateId: "ubuntu-22.04-desktop",
+    size: "2c4g",
+    region: "fi",
+    ephemeralUsername: "capsule",
+    ephemeralSshKey: PRIVATE_KEY,
+    ephemeralSshCert: CERT,
+    ephemeralPassword: PASSWORD,
+    connectionHost: "203.0.113.10",
+    connectionPortSsh: 33002,
+  };
+  const http = createServer((req, res) => {
+    if (req.method === "GET" && req.url === "/api/v1/sessions/sess-sec151") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(record));
+      return;
+    }
+    res.writeHead(404, { "content-type": "application/json" });
+    res.end(JSON.stringify({ error: "not found" }));
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  return { http, baseUrl: `http://127.0.0.1:${http.address().port}` };
+}
+
+test("capsulate_get never hands the agent the capsule's SSH key or desktop password", async (t) => {
+  const api = await fakeApi();
+  const { server } = await initialized({ CAPSULATE_BASE_URL: api.baseUrl });
+  t.after(() => {
+    server.child.kill();
+    api.http.close();
+  });
+  const got = await server.call("tools/call", { name: "capsulate_get", arguments: { sessionId: "sess-sec151" } });
+  assert.equal(got.result?.isError, undefined, JSON.stringify(got));
+  const text = got.result.content.map((c) => c.text).join("\n");
+  for (const [what, secret] of [["private key", PRIVATE_KEY], ["key body", "not-a-real-key-sec151"], ["certificate", CERT], ["password", PASSWORD]]) {
+    assert.ok(!text.includes(secret), `the answer carries the ${what}: ${text}`);
+  }
+  assert.ok(!/ephemeralSshKey|ephemeralSshCert|ephemeralPassword/.test(text), "no login field at all");
+  const body = JSON.parse(text);
+  assert.equal(body.sessionId, "sess-sec151");
+  assert.equal(body.connectionPortSsh, 33002, "the rest of the capsule is still there");
+  assert.match(body.login, /not given to agents/i, "the agent is told where the login is");
 });

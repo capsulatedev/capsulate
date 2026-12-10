@@ -2,6 +2,14 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.1 (2026-12-10)
+
+- `cap demo create` and `cap snapshot restore` without `--size` use `1c2g`, a size every plan runs (was `2c4g`; BUG-94).
+- `--region` help names the region codes (`hel1`, `fsn1`) and country codes (`FI`, `DE`) (BUG-103); `--bundle` help no longer says "Bucket B"; `cap init` sends people without an invite to the request form.
+- A capsule's login is hidden in everything `cap` prints (SEC-151): `ephemeralSshKey`, `ephemeralSshCert` and `ephemeralPassword` read `(hidden: run again with --show-secrets to print it)` in `--json` output of `launch`, `capsule create`, `capsule get`, `capsule history`, restores and rollbacks, because that output ends up in CI and agent logs. `--show-secrets` prints them for the run that asks.
+- `cap screen-size <id> <preset>` or `cap screen-size <id> --width 1080 --height 1920 [--dpi 400]` (FEAT-59): changes an Android capsule's phone screen to `phone`, `phone-large`, `tablet`, `tablet-landscape` or a size of your own.
+- `cap launch --env-file <path...>` (and `cap capsule create`): environment variables from a `.env` file (comments, `export`, quoted and multi-line values; nothing is expanded). `--env` wins over the file. A line the API would refuse stops the launch with the file and line number, never the line's text. The `--env` help says the values are visible inside the capsule, so not for secrets.
+
 ## 0.8.0 (2026-12-09)
 
 - `cap result <id>`: a run's result, the verdict, each step with its check, the recordings with when they are deleted, and the result page's link. Works after the capsule ended.

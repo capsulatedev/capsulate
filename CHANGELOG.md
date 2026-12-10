@@ -2,6 +2,15 @@
 
 All four packages share a version.
 
+## 0.8.1 (2026-12-10)
+
+- Security (SEC-151): no MCP tool answer carries a capsule's SSH key, certificate or desktop password anymore, and `capsulate_get` says where a person finds the login. The CLI hides them in everything it prints, `--json` included; `--show-secrets` prints them for that run. The API now gives them only in the launch's answer, never on a read with an API key. The SDK keeps the launch's login on `refresh()`.
+- Launches default to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94): `capsulate_launch` in the MCP server and ai-tools, demo links in the SDK, `cap demo create` and `cap snapshot restore`.
+- `region` and `--region` take a region code (`hel1`, `fsn1`) or a country code (`FI`, `DE`) (BUG-103).
+- Android phones: `capsule.phone` in the SDK, `capsulate_phone` in the MCP server and ai-tools, and phone screen sizes (`phone`, `phone-large`, `tablet`, `tablet-landscape` or your own) through `setScreen`, `cap screen-size` and the `screen_size` action (FEAT-44, FEAT-59).
+- `cap launch --env-file` reads environment variables from a `.env` style file.
+- ai-tools: a click by element name refuses an element another window covers (BUG-93).
+
 ## 0.8.0 (2026-12-09)
 
 - One command from nothing to a desktop you can watch: `npx @capsulate/cli@latest init` signs you in through the browser (or uses the credential you already have), offers the Capsulate skill to Claude Code and to agents that read `~/.agents/skills`, launches a Linux desktop and opens a view-only link. A second run skips what is done.

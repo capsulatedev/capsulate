@@ -4,7 +4,7 @@
 //
 //   cap init                       sign in, offer the skill to coding agents, launch and watch a desktop
 //   cap login --api-key cap_live_...
-//   cap launch -t ubuntu-22.04-headless -s 2c4g --wait
+//   cap launch -t ubuntu-22.04-headless -s 1c2g --wait
 //   cap exec <id> -- python3 -c "print(42)"
 //   cap shot <id> -o frame.png
 //
@@ -15,7 +15,7 @@ import { Command } from "commander";
 import { cliVersion } from "./client.js";
 import { loadConfig, DEFAULT_BASE_URL } from "./config.js";
 import { maybeNotifyUpdate } from "./versionNotice.js";
-import { ExitError } from "./output.js";
+import { ExitError, setShowSecrets } from "./output.js";
 import { registerAuth } from "./commands/auth.js";
 import { registerCapsules } from "./commands/capsules.js";
 import { registerComputerUse } from "./commands/computeruse.js";
@@ -44,7 +44,9 @@ program
   .option("--token <jwt>", "Access token (overrides config/env)")
   .option("--base-url <url>", "API base URL (overrides config/env)")
   .option("--team <id>", "Team id (overrides config/env)")
-  .configureHelp({ sortSubcommands: true });
+  .option("--show-secrets", "Print a capsule's SSH private key and desktop password (hidden by default: output ends up in logs)")
+  .configureHelp({ sortSubcommands: true })
+  .hook("preAction", (_program, action) => setShowSecrets(Boolean(action.optsWithGlobals().showSecrets)));
 
 registerInit(program);
 registerAuth(program);
@@ -70,7 +72,7 @@ program.addHelpText(
 Examples:
   $ cap init                               # sign in, add the skill to your coding agent, watch a desktop
   $ cap login --api-key cap_live_xxx
-  $ cap launch -t ubuntu-22.04-headless -s 2c4g --wait
+  $ cap launch -t ubuntu-22.04-headless -s 1c2g --wait
   $ cap exec sess-abc ls -la /workspace
   $ cap run sess-abc "print(40+2)" --lang python
   $ cap cp ./app.py sess-abc:/workspace/app.py

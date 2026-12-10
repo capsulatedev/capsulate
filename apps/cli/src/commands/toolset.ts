@@ -5,6 +5,8 @@ import type {
   OpenKind,
   OpenResult,
   ScreenInfoResult,
+  ScreenPreset,
+  ScreenSizeResult,
   UIElement,
   WaitCondition,
   WaitForResult,
@@ -26,12 +28,15 @@ import { selectorFrom, describeSelector, type SelectorOpts } from "./computeruse
 //   cap wait-for <id> absent --role dialog
 //   cap wait-for <id> screen_stable --stable-ms 800
 //   cap screen <id>
+//   cap screen-size <id> tablet                      (an Android capsule's phone, FEAT-59)
+//   cap screen-size <id> --width 1080 --height 1920 --dpi 400
 
 const ELEMENT_ACTIONS = ["set_value", "clear", "toggle", "expand", "collapse", "invoke", "select", "focus", "scroll_into_view"];
 const WINDOW_ACTIONS = ["minimize", "maximize", "restore", "close", "move", "resize", "focus"];
 const OPEN_KINDS = ["url", "file", "app"];
 const WAIT_CONDITIONS = ["present", "absent", "enabled", "text", "window", "screen_stable"];
 const ELEMENT_CONDITIONS = ["present", "absent", "enabled"];
+const SCREEN_PRESETS = ["phone", "phone-large", "tablet", "tablet-landscape"];
 
 // The states that say how an element action went.
 const OUTCOME_STATES = ["checked", "expanded", "selected", "focused"];
@@ -173,6 +178,33 @@ export function registerToolset(program: Command): void {
         result(r, (d: ScreenInfoResult) => {
           const active = d.activeWindow ? `\nactive window ${describeWindow(d.activeWindow)} (id ${d.activeWindow.id})` : "";
           return `${d.width}x${d.height}  pointer at ${d.cursor.x},${d.cursor.y}${active}`;
+        });
+      }),
+    );
+
+  program
+    .command("screen-size <id> [preset]")
+    .description(
+      `Change an Android capsule's phone screen: ${SCREEN_PRESETS.join(", ")}, or --width and --height (even, 320 to 2560) with --dpi (120 to 640, default 320). The screen goes dark for a few seconds.`,
+    )
+    .option("--width <px>", "The phone's width in pixels", (v) => parseInt(v, 10))
+    .option("--height <px>", "The phone's height in pixels", (v) => parseInt(v, 10))
+    .option("--dpi <n>", "The phone's density (default 320)", (v) => parseInt(v, 10))
+    .action((id: string, preset: string | undefined, local: { width?: number; height?: number; dpi?: number }, command: Command) =>
+      withClient(command, async (client) => {
+        const sized = local.width !== undefined || local.height !== undefined || local.dpi !== undefined;
+        if (preset && sized) throw new Error("Give a preset or --width and --height, not both.");
+        if (preset && !SCREEN_PRESETS.includes(preset)) throw new Error(`preset must be one of ${SCREEN_PRESETS.join(", ")}`);
+        if (!preset && (local.width === undefined || local.height === undefined)) {
+          throw new Error(`Give a preset (${SCREEN_PRESETS.join(", ")}) or --width and --height.`);
+        }
+        info("Changing the phone's screen size; the screen goes dark for a few seconds.");
+        const r = await client.capsules
+          .phone(id)
+          .setScreen(preset ? (preset as ScreenPreset) : { width: local.width!, height: local.height!, dpi: local.dpi });
+        result(r, (d: ScreenSizeResult) => {
+          const size = `${d.width}x${d.height} at ${d.dpi} dpi${d.preset ? ` (${d.preset})` : ""}`;
+          return d.changed ? `✓ the phone's screen is ${size}, after ${(d.tookMs / 1000).toFixed(1)} s` : `✓ the phone's screen already was ${size}`;
         });
       }),
     );

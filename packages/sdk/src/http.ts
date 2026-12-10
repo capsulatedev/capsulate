@@ -64,6 +64,13 @@ export interface RequestOptions {
   headers?: Record<string, string>;
 }
 
+/** A response's Retry-After in seconds, when it gives one as a number (the HTTP-date form is not used by the API). */
+function retryAfter(res: Response): number | undefined {
+  const v = res.headers?.get?.("retry-after");
+  if (v == null || !/^\s*\d+(\.\d+)?\s*$/.test(v)) return undefined;
+  return Number(v);
+}
+
 export class Http {
   private readonly cfg: HttpConfig;
   private readonly base: string;
@@ -169,6 +176,7 @@ export class Http {
         status: res.status,
         body: parsed,
         request: { method, path },
+        retryAfterSec: retryAfter(res),
       });
     }
     return parsed as T;
@@ -185,6 +193,7 @@ export class Http {
       status: res.status,
       body,
       request: { method, path },
+      retryAfterSec: retryAfter(res),
     });
   }
 

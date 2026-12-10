@@ -8,16 +8,20 @@ export class CapsulateError extends Error {
   readonly body: unknown;
   /** The request method + path that failed, for diagnostics. */
   readonly request: { method: string; path: string };
+  /** Seconds the server asked to wait before trying again (its Retry-After), when it said: a 503 for something that
+   *  is still starting, such as the phone of an Android capsule right after a take. */
+  readonly retryAfterSec?: number;
 
   constructor(
     message: string,
-    opts: { status: number; body?: unknown; request: { method: string; path: string } },
+    opts: { status: number; body?: unknown; request: { method: string; path: string }; retryAfterSec?: number },
   ) {
     super(message);
     this.name = "CapsulateError";
     this.status = opts.status;
     this.body = opts.body;
     this.request = opts.request;
+    if (opts.retryAfterSec !== undefined) this.retryAfterSec = opts.retryAfterSec;
   }
 
   get isAuthError(): boolean {

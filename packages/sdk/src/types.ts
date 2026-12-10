@@ -22,7 +22,7 @@ export interface CreateCapsuleOptions {
   /** Golden-image / bundle / template id to boot, e.g. "ubuntu-22.04-headless". Required unless `skill` names a
    *  skill whose environment says what to boot. */
   template?: string;
-  /** Resource size, e.g. "2c4g". Required unless `skill` is given (the skill's size, else 2c4g). */
+  /** Resource size, e.g. "1c2g". Required unless `skill` is given (the skill's size, else 2c4g). */
   size?: string;
   /**
    * Launch the capsule for a skill of the team (Phase SK, its name or skl_ id): what the launch leaves out comes
@@ -34,9 +34,9 @@ export interface CreateCapsuleOptions {
   skillVersion?: number;
   /** Team that owns + pays for the capsule. Optional — resolved from the API key / first team when omitted. */
   teamId?: string;
-  /** Region hint (ISO-3166 alpha-2). Omit for automatic placement. */
+  /** Region code from the template's availability (hel1 Helsinki, fsn1 Falkenstein) or an ISO-3166 alpha-2 country code (FI, DE). Omit it, or send auto, for automatic placement. An unknown region is a 400. */
   region?: string;
-  /** Software bundle (Bucket B marketplace) to launch from. */
+  /** Software bundle to launch from: a ready-made app set on top of the template. */
   bundle?: string;
   /** Saved-template / snapshot id to restore from (clone-from-snapshot launch). */
   snapshot?: string;
@@ -132,7 +132,13 @@ export interface Capsule {
   size?: string;
   region?: string;
   ephemeralUsername?: string;
+  /** The capsule's SSH private key: in the launch's answer only. An API key never reads it back, so a refresh keeps
+   *  the one the launch gave. It opens a shell from anywhere while the capsule lives: keep it out of logs and agent
+   *  context. */
   ephemeralSshKey?: string;
+  /** The short-lived certificate of that key, when the platform signs one. Launch answer only, like the key. */
+  ephemeralSshCert?: string;
+  /** The desktop's password. Launch answer only, like the key. */
   ephemeralPassword?: string;
   connectionHost?: string;
   connectionPort?: number;
@@ -446,6 +452,33 @@ export interface ScreenInfoResult {
   height: number;
   cursor: { x: number; y: number };
   activeWindow?: WindowInfo;
+  [key: string]: unknown;
+}
+
+/**
+ * The phone's screen presets (FEAT-59): `phone` 720x1280 at 320 dpi (what a new Android capsule starts at),
+ * `phone-large` 1080x2400 at 420, `tablet` 1600x2560 at 320, `tablet-landscape` 2560x1600 at 320.
+ */
+export type ScreenPreset = "phone" | "phone-large" | "tablet" | "tablet-landscape";
+
+/** A phone screen size of your own: even width and height from 320 to 2560 pixels, dpi 120 to 640 (default 320). */
+export interface ScreenSize {
+  width: number;
+  height: number;
+  dpi?: number;
+}
+
+/** The phone's screen after a size change. */
+export interface ScreenSizeResult {
+  width: number;
+  height: number;
+  dpi: number;
+  /** The preset this size is, when it is one. */
+  preset?: ScreenPreset;
+  /** False when the phone already had this size: nothing restarted. */
+  changed: boolean;
+  /** How long the change took, until the screen showed the phone again. */
+  tookMs: number;
   [key: string]: unknown;
 }
 

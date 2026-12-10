@@ -123,7 +123,7 @@ export async function runInit(o: InitOptions, d: InitDeps): Promise<InitResult> 
   if (session) {
     d.say(`     Already signed in${session.team ? ` (team ${session.team})` : ""}.`);
   } else {
-    d.say("     Capsulate is invite-only: the account comes from an invite link. No invite yet? Ask on https://capsulate.dev.");
+    d.say("     Capsulate is invite-only: the account comes from an invite link. No invite yet? Request access at https://capsulate.dev/#waitlist.");
     if (o.invite) {
       const url = inviteUrl(o.invite);
       if (!url) throw new Error("--invite takes the invite link you received, like https://app.capsulate.dev/i/<code>.");

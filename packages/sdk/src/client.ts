@@ -3,7 +3,7 @@
 //
 //   import { Capsulate } from "@capsulate/sdk";
 //   const cap = new Capsulate({ apiKey: process.env.CAPSULATE_API_KEY });
-//   const c = await cap.capsules.launch({ template: "ubuntu-22.04-headless", size: "2c4g" });
+//   const c = await cap.capsules.launch({ template: "ubuntu-22.04-headless", size: "1c2g" });
 
 import { Http, type HttpConfig } from "./http.js";
 import type { ClientContext } from "./internal.js";

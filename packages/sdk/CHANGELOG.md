@@ -2,6 +2,15 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.1 (2026-12-10)
+
+- Demo links default to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).
+- `region` takes a region code from the availability list (`hel1`, `fsn1`) or a country code (`FI`, `DE`); the type says so (BUG-103).
+- `Capsule` type: `ephemeralSshCert`, and the login fields say they come in the launch's answer only (SEC-151: the API no longer reads them back to an API key). `refresh()` and `launch()` keep the launch's login when a read leaves it out.
+- The phone's screen size (FEAT-59): `phone.setScreen("tablet")` or `phone.setScreen({ width: 1080, height: 1920, dpi: 400 })` changes an Android capsule's phone to a preset (`phone` 720x1280 at 320 dpi, `phone-large` 1080x2400 at 420, `tablet` 1600x2560 at 320, `tablet-landscape` 2560x1600 at 320) or a size of your own, and the capsule's screen with it. It returns once the screen shows the phone again (about 7 s), with `changed: false` when the phone already had that size. Types `ScreenPreset`, `ScreenSize`, `ScreenSizeResult`. Needs the server release with `POST /sessions/{id}/screen/size`.
+- The phone of an Android capsule (FEAT-44): `capsule.phone` and `capsules.phone(id)` return a `Phone` whose verbs (`screenshot`, `tap`, `longPress`, `swipe`, `stroke`, `scroll`, `type`, `key`, `back`, `home`, `recents`, `uiTree`, `findElement`, `waitElement`, `elementAction`, `tapElement`, `screenInfo`) send `surface: "android"` and act on the phone itself, in its own pixels. A phone that is still waking up (a few seconds after a take from the warm pool, up to about 25 s after a cold create) is waited for: the API answers 503 `phone_not_ready` with a Retry-After, and each call tries again until `phone.readyWaitMs` (default `PHONE_READY_WAIT_MS`, 60 s) has passed. A capsule without a phone is refused at once with 409 `no_phone`.
+- `CapsulateError.retryAfterSec`: the seconds of a response's Retry-After, when the API sends one.
+
 ## 0.8.0 (2026-12-09)
 
 - Results (FEAT-43): `capsule.result()` and `capsules.result(id)` read a run's result: each step with its check (every `runActions` step's `expect`, and the check steps of skill runs), the verdict (`passed`, `failed` or `none`), the run's recordings and its skill runs. Live while the capsule runs, and kept after it ends as long as its recordings. `Capsule.resultUrl` and `RunActionsResult.resultUrl` link the page a person opens (signed in with the capsule's team).

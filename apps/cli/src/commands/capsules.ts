@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { readFileSync, writeFileSync } from "node:fs";
 import { withClient, parseKeyVals } from "./_shared.js";
 import { result, out, success, table, isJsonMode } from "../output.js";
+import { envFromFlags } from "../dotenv.js";
 
 function capsuleRow(c: any) {
   return {
@@ -23,11 +24,12 @@ export function registerCapsules(program: Command): void {
     .option("-s, --size <size>", "Resource size (default 1c2g, or the skill's)")
     .option("--skill <name>", "Launch the skill's environment and run its setup")
     .option("--skill-version <n>", "Launch this version of the skill (default the current one)")
-    .option("-r, --region <region>", "Region hint (ISO-3166 alpha-2); omit for automatic")
-    .option("-b, --bundle <id>", "Software bundle (Bucket B) to launch from")
+    .option("-r, --region <region>", "Region: a code from the availability list (hel1, fsn1) or a country code (FI, DE); omit for automatic")
+    .option("-b, --bundle <id>", "Software bundle to launch from (a ready-made app set on top of the template)")
     .option("--snapshot <id>", "Restore from a snapshot/template id")
     .option("--volume <id...>", "Persistent volume id(s) to attach")
-    .option("-e, --env <KEY=VAL...>", "Environment variables to inject")
+    .option("-e, --env <KEY=VAL...>", "Environment variables to inject (visible inside the capsule: not for secrets)")
+    .option("--env-file <path...>", "Read environment variables from a .env file (--env wins over it)")
     .option("--on-start <script>", "Shell script to run once ACTIVE")
     .option("--record", "Record the screen of a Linux desktop run onto its result page")
     .option("--no-record", "Do not record this run (desktop runs follow the server's default otherwise)")
@@ -57,7 +59,8 @@ export function registerCapsules(program: Command): void {
     .option("-b, --bundle <id>", "Software bundle id")
     .option("--snapshot <id>", "Restore from snapshot/template id")
     .option("--volume <id...>", "Volume id(s) to attach")
-    .option("-e, --env <KEY=VAL...>", "Env vars")
+    .option("-e, --env <KEY=VAL...>", "Env vars (visible inside the capsule: not for secrets)")
+    .option("--env-file <path...>", "Env vars from a .env file (--env wins over it)")
     .option("--on-start <script>", "onStart script")
     .option("--record", "Record the screen (Linux desktops)")
     .option("--no-record", "Do not record this run")
@@ -254,6 +257,7 @@ async function doLaunch(command: Command): Promise<void> {
       snapshot?: string;
       volume?: string[];
       env?: string[];
+      envFile?: string[];
       onStart?: string;
       record?: boolean;
       allow?: string[];
@@ -275,7 +279,7 @@ async function doLaunch(command: Command): Promise<void> {
       bundle: o.bundle,
       snapshot: o.snapshot,
       volumes: o.volume,
-      env: o.env ? parseKeyVals(o.env) : undefined,
+      env: envFromFlags(o.envFile, o.env ? parseKeyVals(o.env) : undefined),
       onStart: o.onStart,
       record: o.record,
       egress,

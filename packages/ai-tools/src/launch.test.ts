@@ -79,3 +79,11 @@ test("the launch tool sends the record switch, false included, and returns the r
   assert.deepEqual(off, { sessionId: "sess-1", status: "ACTIVE", resultUrl: "https://capsulate.dev/results/sess-1" });
   assert.deepEqual(byDefault, { sessionId: "sess-1", status: "ACTIVE", recorded: true, resultUrl: "https://capsulate.dev/results/sess-1" });
 });
+
+// BUG-94: a model that names no size launches 1c2g, which every plan runs; a free account was refused 2c4g.
+test("a launch without a size asks for 1c2g, and a size given is kept", async () => {
+  const { tool, bodies } = launchTool();
+  await tool.execute({ template: "ubuntu-22.04-desktop" });
+  await tool.execute({ template: "ubuntu-22.04-desktop", size: "4c8g" });
+  assert.deepEqual(bodies.map((b) => b.size), ["1c2g", "4c8g"]);
+});

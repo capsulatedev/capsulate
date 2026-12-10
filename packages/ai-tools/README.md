@@ -83,7 +83,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Capsulate } from "@capsulate/sdk";
 import { CapsulateComputerToolset } from "@capsulate/ai-tools/claude";
 
-const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "1c2g" });
 // The SDK requires confirm for a driver that types. A fresh capsule has nothing of yours on it.
 const computer = new CapsulateComputerToolset(capsule, { confirm: () => true });
 try {
@@ -166,6 +166,7 @@ def run_in_sandbox(code: str) -> str:
 | `capsulate_read_file` | Read a UTF-8 text file from the capsule |
 | `capsulate_screenshot` | Screenshot of a desktop capsule as base64 PNG (or JPEG, scaled, or a region) with width and height |
 | `capsulate_screen_info` | The screen's size, the pointer and the active window |
+| `capsulate_phone` | The phone of an Android capsule: screenshot, tap, swipe, type in any script, back, home, its element tree, in the phone's own pixels |
 | `capsulate_ui_tree` | The desktop's accessibility tree: real elements with role, name, value, bounds and states |
 | `capsulate_find_element` | Find elements by role, name, text or state; each match has a click-ready center |
 | `capsulate_click_element` | Find an element by role, name or text and click its center (optionally wait for it first) |
@@ -191,8 +192,8 @@ def run_in_sandbox(code: str) -> str:
 | `capsulate_destroy_capsule` | Destroy a capsule and release its resources |
 | `capsulate_list_capsules` | List the team's active capsules |
 
-Launches default to size `2c4g` when the model does not pass a size; pass `size: "1c2g"`
-in the prompt or in your own wrapper for the smallest machine. Rollback returns a new
+Launches default to size `1c2g`, which every plan runs, when the model does not pass a size;
+pass `size: "4c8g"` (a paid account) in the prompt or in your own wrapper for a bigger machine. Rollback returns a new
 `sessionId` because the restored machine is a fresh capsule; on the free tier (one capsule
 at a time) destroy the current capsule first, or launch from the checkpoint with the SDK
 (`capsules.launch({ snapshot: checkpointId, ... })`).

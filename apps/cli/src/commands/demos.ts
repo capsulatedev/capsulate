@@ -9,7 +9,7 @@ export function registerDemos(program: Command): void {
     .command("create <name>")
     .description("Create a public demo link from a template")
     .requiredOption("-t, --template <id>", "Template id (a desktop template is recommended)")
-    .option("-s, --size <size>", "Resource size", "2c4g")
+    .option("-s, --size <size>", "Resource size", "1c2g")
     .option("-p, --permission <perm>", "interactive | read-only", "interactive")
     .option("--ttl <minutes>", "Per-session TTL in minutes", (v) => parseInt(v, 10), 30)
     .option("--max <n>", "Max concurrent live sessions (0 = unlimited)", (v) => parseInt(v, 10), 0)

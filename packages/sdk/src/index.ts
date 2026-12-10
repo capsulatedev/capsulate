@@ -8,6 +8,7 @@ export { Capsulate } from "./client.js";
 export type { CapsulateOptions } from "./client.js";
 export { Capsule } from "./capsule.js";
 export { Browser, browserCall } from "./browser.js";
+export { Phone, PHONE_READY_WAIT_MS } from "./phone.js";
 export type { BrowserTarget, BrowserElement, BrowserPage, BrowserSnapshot, BrowserTab, BrowserResult } from "./browser.js";
 export { runActions } from "./actions.js";
 export type { RunStep, RunObserve, RunStepResult, RunStopReason, RunActionsResult, RunActionsOptions, RunFrame } from "./actions.js";

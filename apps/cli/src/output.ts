@@ -10,12 +10,31 @@ export function isJsonMode(): boolean {
   return jsonMode;
 }
 
+// SEC-151: a capsule's login (its SSH private key, that key's certificate and the desktop password) is hidden in
+// everything the CLI prints, because --json output is what CI jobs and agents keep in their logs. --show-secrets
+// prints it for the one run that asks.
+let showSecrets = false;
+export function setShowSecrets(on: boolean): void {
+  showSecrets = on;
+}
+
+/** The fields of a capsule record that are its login. */
+export const LOGIN_FIELDS: ReadonlySet<string> = new Set(["ephemeralSshKey", "ephemeralSshCert", "ephemeralPassword"]);
+
+/** What a hidden login field reads in output. */
+export const HIDDEN_LOGIN = "(hidden: run again with --show-secrets to print it)";
+
+function hideLogin(key: string, value: unknown): unknown {
+  if (showSecrets || !LOGIN_FIELDS.has(key) || typeof value !== "string" || value === "") return value;
+  return HIDDEN_LOGIN;
+}
+
 export function out(data: unknown): void {
   if (jsonMode) {
-    process.stdout.write(JSON.stringify(data, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(data, hideLogin, 2) + "\n");
   } else {
     if (typeof data === "string") process.stdout.write(data + "\n");
-    else process.stdout.write(JSON.stringify(data, null, 2) + "\n");
+    else process.stdout.write(JSON.stringify(data, hideLogin, 2) + "\n");
   }
 }
 

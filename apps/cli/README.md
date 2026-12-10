@@ -46,7 +46,7 @@ Credentials live in `~/.capsulate/config.json`. You can also use env vars
 ## Common commands
 
 ```bash
-cap launch -t ubuntu-22.04-headless -s 2c4g --wait   # launch + wait for ACTIVE
+cap launch -t ubuntu-22.04-headless -s 1c2g --wait   # launch + wait for ACTIVE
 cap launch -t ubuntu --allow pypi.org "*.pythonhosted.org"   # only these destinations (0.8.0)
 cap launch -t ubuntu --no-network                     # no internet at all (0.8.0)
 cap launch -t ubuntu --persistent --idle-minutes 30   # a computer that sleeps when idle (0.8.0)
@@ -69,7 +69,7 @@ cap share create <id> teammate@x.com -p interactive   # share a capsule
 cap capsule destroy <id>                              # tear down
 ```
 
-Add `--json` to any command for machine-readable output. Run `cap <command> --help`
+Add `--json` to any command for machine-readable output. A capsule's SSH key and desktop password are hidden in it; `--show-secrets` prints them. Run `cap <command> --help`
 for the full option list, or `cap docs` to open the documentation.
 
 ## Full command map

@@ -21,7 +21,7 @@ const cap = new Capsulate({ apiKey: process.env.CAPSULATE_API_KEY });
 // Launch a capsule and wait until it is ready.
 const c = await cap.capsules.launch({
   template: "ubuntu-22.04-headless",
-  size: "2c4g",
+  size: "1c2g",
 });
 
 // Run code inside it.

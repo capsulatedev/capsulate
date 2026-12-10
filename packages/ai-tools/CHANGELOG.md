@@ -2,6 +2,13 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.8.1 (2026-12-10)
+
+- `capsulate_launch` defaults to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).
+- A click by an element's name refuses an element another window covers and says to act in that window first, instead of clicking the window on top (BUG-93).
+- `capsulate_phone` action `screen_size` (FEAT-59): `{preset}` (`phone`, `phone-large`, `tablet`, `tablet-landscape`) or `{width, height, dpi}` changes the phone's screen size. Without a preset or a width and height it answers what is missing and sends nothing.
+- `capsulate_phone` (FEAT-44): the phone of an Android capsule, in the phone's own pixels. Screenshot, tap, long press, swipe (with hold), scroll, type in any script, keys and chords, back, home, recents, its element tree, find, wait, tap an element and element actions. An element the phone does not have comes back as not done. A phone still waking up after a take is waited for (up to 60 s, through the SDK).
+
 ## 0.8.0 (2026-12-09)
 
 - `capsulate_get_result`: a run's result, each step's check and the verdict (passed, failed or none), the recordings with when they are deleted, and `resultUrl`, the page a person opens. Works after the capsule ended.
