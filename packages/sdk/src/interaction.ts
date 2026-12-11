@@ -3,7 +3,9 @@
 // and the high-level `capsule.exec(…)` handle share one implementation (§8 parity).
 
 import type { Http } from "./http.js";
+import { CapsulateError } from "./errors.js";
 import { encodeBase64, decodeBase64 } from "./internal.js";
+import { runsInBackground, execInBackground } from "./longexec.js";
 import type {
   ExecResult,
   ExecOptions,
@@ -68,17 +70,50 @@ export function execWaitMs(timeoutSec?: number): number {
   return Math.ceil(sec * 1000) + EXEC_ANSWER_MARGIN_MS;
 }
 
+/** About how long one call through api.capsulate.dev can last: its edge proxy (Cloudflare) answers 524 when the API has
+ *  not answered within about 2 minutes (measured 2026-12-11: a 110 s exec answered, a 200 s one got 524 at 126 s). */
+export const EDGE_CALL_LIMIT_SEC = 120;
+
+/** A gateway that gave up waiting for the API: Cloudflare's 524, or a 504. Not 502, which the API itself answers when
+ *  the node refuses the command. */
+const gatewayGaveUp = (e: unknown) => e instanceof CapsulateError && (e.status === 524 || e.status === 504);
+
+/**
+ * Run a command in the capsule. A timeout up to 90 s takes one call. A longer one (up to the API's 600 s) runs as a
+ * background job in the capsule that the client waits for in calls of at most a minute each (BUG-131): a call through
+ * api.capsulate.dev ends after about 2 minutes, whatever the command's timeout. Windows programs keep the single call.
+ */
 export async function exec(
   http: Http,
   sessionId: string,
   cmd: string[],
   opts: ExecOptions = {},
 ): Promise<ExecResult> {
-  return http.post<ExecResult>(
-    `/sessions/${enc(sessionId)}/exec`,
-    { sessionId, cmd, ...opts },
-    { minTimeoutMs: execWaitMs(opts.timeoutSec) },
-  );
+  if (runsInBackground(cmd, opts.timeoutSec)) {
+    return execInBackground(http, sessionId, cmd, { ...opts, timeoutSec: opts.timeoutSec! }, () => execOnce(http, sessionId, cmd, opts));
+  }
+  return execOnce(http, sessionId, cmd, opts);
+}
+
+/** One exec call: the API runs the command and answers when it ends or its timeout passes. */
+async function execOnce(http: Http, sessionId: string, cmd: string[], opts: ExecOptions): Promise<ExecResult> {
+  const path = `/sessions/${enc(sessionId)}/exec`;
+  try {
+    return await http.post<ExecResult>(path, { sessionId, cmd, ...opts }, { minTimeoutMs: execWaitMs(opts.timeoutSec) });
+  } catch (e) {
+    // BUG-131: through api.capsulate.dev a call ends after about 2 minutes whatever timeoutSec says, and the edge's bare
+    // "Request failed with status 524" read like a failed command. Linux commands past 90 s no longer take one call;
+    // a Windows program still does.
+    if (!gatewayGaveUp(e)) throw e;
+    const err = e as CapsulateError;
+    throw new CapsulateError(
+      `The API's gateway stopped waiting for this command (HTTP ${err.status}); one call through api.capsulate.dev ends ` +
+        `after about ${EDGE_CALL_LIMIT_SEC / 60} minutes. The command is still running in the capsule, and its output is ` +
+        `not returned. Start longer work in the background with its output in a log file (on Windows, Start-Process ` +
+        `with -RedirectStandardOutput), and read the file later.`,
+      { status: err.status, body: err.body, request: err.request, retryAfterSec: err.retryAfterSec },
+    );
+  }
 }
 
 /**

@@ -207,6 +207,7 @@ test("capsulate_exec explains its timeout and says when a command outlived it", 
   for (const name of ["capsulate_exec", "capsulate_run_code"]) {
     const tool = list.result.tools.find((x) => x.name === name);
     assert.match(tool.inputSchema.properties.timeoutSec.description, /default 30, at most 600/, name);
+    assert.match(tool.inputSchema.properties.timeoutSec.description, /Past 90 a Linux command runs as a background job/, name);
   }
   const got = await server.call("tools/call", {
     name: "capsulate_exec",

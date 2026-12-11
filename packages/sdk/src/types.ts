@@ -183,17 +183,23 @@ export interface ExecResult {
   exitCode: number;
   durationMs?: number;
   truncated?: boolean;
-  /** The command was still running when its timeout passed: exitCode is -1, the output is not returned, and the
-   *  command goes on running in the capsule. */
+  /** The command was still running when its timeout passed: exitCode is -1 and the command goes on running in the
+   *  capsule. With a timeout up to 90 s the output is not returned; past that, the output so far is, and the rest goes
+   *  on into `outputDir`. */
   timedOut?: boolean;
+  /** With `timedOut`, for a command with a timeout over 90 s: the folder in the capsule where its output goes on (`out`
+   *  and `err`; removed after a day). */
+  outputDir?: string;
   [key: string]: unknown;
 }
 
 export interface ExecOptions {
   stdin?: string;
   cwd?: string;
-  /** Seconds the command may run: default 30, at most 600. The call waits that long (plus a margin for the answer),
-   *  even past the client's `timeoutMs`. */
+  /** Seconds the command may run: default 30, at most 600. Up to 90 it runs in one call, which the client waits for
+   *  even past its `timeoutMs`. Past 90 a Linux command runs as a background job in the capsule that the client waits
+   *  for in calls of at most a minute (one call through api.capsulate.dev ends after about 2 minutes), and the answer
+   *  is the same. A Windows program (PowerShell, a .exe) always takes one call, so keep it under 2 minutes. */
   timeoutSec?: number;
 }
 

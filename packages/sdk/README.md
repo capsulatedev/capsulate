@@ -28,7 +28,8 @@ const c = await cap.capsules.launch({
 const out = await c.exec(["python3", "-c", "print(40 + 2)"]);
 console.log(out.stdout); // "42\n"
 
-// A longer command: timeoutSec up to 600 (default 30). The call waits for it; past it, out.timedOut is true.
+// A longer command: timeoutSec up to 600 (default 30). The call waits for it (past 90 s it runs as a background job in
+// the capsule, so no single request outlasts the API's 2-minute limit); past timeoutSec, out.timedOut is true.
 await c.exec(["python3", "train.py"], { timeoutSec: 300 });
 
 // Read & write files.

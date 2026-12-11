@@ -138,7 +138,7 @@ export function registerCapsules(program: Command): void {
     .allowUnknownOption(true)
     .allowExcessArguments(true)
     .option("--cwd <dir>", "Working directory (place before <id>)")
-    .option("--timeout <sec>", "Seconds the command may run: default 30, at most 600 (place before <id>)", (v) => parseInt(v, 10))
+    .option("--timeout <sec>", "Seconds the command may run: default 30, at most 600; past 90 it runs in the background in the capsule and cap waits for it (place before <id>)", (v) => parseInt(v, 10))
     .option("--stdin <text>", "Pass text on stdin (place before <id>)")
     .action((id: string, cmdArg: string[], _o, command: Command) =>
       withClient(command, async (client) => {
@@ -150,7 +150,7 @@ export function registerCapsules(program: Command): void {
           timeoutSec: local.timeout,
           stdin: local.stdin,
         });
-        printExec(r, local.timeout);
+        printExec(r, local.timeout, id);
       }),
     );
 
@@ -158,12 +158,12 @@ export function registerCapsules(program: Command): void {
     .command("run <id> <code>")
     .description("Run a snippet of code in a capsule")
     .option("-l, --lang <lang>", "python | node | bash | powershell (Windows)", "bash")
-    .option("--timeout <sec>", "Seconds the code may run: default 30, at most 600", (v) => parseInt(v, 10))
+    .option("--timeout <sec>", "Seconds the code may run: default 30, at most 600; past 90 it runs in the background in the capsule and cap waits for it", (v) => parseInt(v, 10))
     .action((id: string, code: string, _o, command: Command) =>
       withClient(command, async (client) => {
         const local = command.opts<{ lang?: any; timeout?: number }>();
         const r = await client.capsules.run(id, code, { lang: local.lang, timeoutSec: local.timeout });
-        printExec(r, local.timeout);
+        printExec(r, local.timeout, id);
       }),
     );
 
@@ -210,23 +210,34 @@ export function registerCapsules(program: Command): void {
 }
 
 // An exec's answer as cap prints it: the output, the command's exit code as cap's own, and a line when the command
-// outlived its timeout (BUG-127). That answer has exit code -1 and no output, which read as a silent failure.
-function printExec(r: { stdout?: string; stderr?: string; exitCode?: number; timedOut?: boolean }, timeoutSec?: number): void {
+// outlived its timeout (BUG-127). That answer has exit code -1, which read as a silent failure.
+function printExec(
+  r: { stdout?: string; stderr?: string; exitCode?: number; timedOut?: boolean; outputDir?: unknown },
+  timeoutSec?: number,
+  id?: string,
+): void {
   if (isJsonMode()) {
     out(r);
     return;
   }
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
-  const note = timedOutNote(r, timeoutSec);
+  const note = timedOutNote(r, timeoutSec, id);
   if (note) process.stderr.write(note + "\n");
   if (r.exitCode) process.exitCode = r.exitCode;
 }
 
 /** The line cap prints when an exec outlived its timeout, or undefined. */
-export function timedOutNote(r: { timedOut?: boolean }, timeoutSec?: number): string | undefined {
+export function timedOutNote(r: { timedOut?: boolean; outputDir?: unknown }, timeoutSec?: number, id = "<id>"): string | undefined {
   if (!r.timedOut) return undefined;
   const sec = timeoutSec && timeoutSec > 0 ? Math.min(timeoutSec, 600) : 30;
+  // Past 90 s the command ran as a background job (BUG-131): its output so far is printed, and the rest goes on.
+  if (typeof r.outputDir === "string" && r.outputDir) {
+    return (
+      `Timed out after ${sec} s: the command is still running in the capsule. Its output so far is above; the rest ` +
+      `goes on into ${r.outputDir}/out and ${r.outputDir}/err (cap exec ${id} -- cat ${r.outputDir}/out).`
+    );
+  }
   const next = sec < 600 ? "Give it longer with --timeout (at most 600), or start" : "Start";
   return (
     `Timed out after ${sec} s: the command is still running in the capsule, and its output is not returned. ` +

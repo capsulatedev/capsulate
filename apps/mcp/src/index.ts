@@ -302,12 +302,19 @@ server.registerTool(
 // ---- interaction ----
 
 // BUG-127: what an agent needs to know about an exec's timeout, and an answer that says when the command outlived it
-// (exit code -1 alone read like a failed command).
+// (exit code -1 alone read like a failed command). BUG-131: past 90 s a Linux command runs as a background job that
+// this call still waits for, since one call through api.capsulate.dev ends after about 2 minutes.
 const EXEC_TIMEOUT_HELP =
-  "Seconds the command may run: default 30, at most 600. Past it the answer has timedOut true and no output, and the command keeps running in the capsule; for longer work start it in the background with its output in a log file, and read the file later.";
+  "Seconds the command may run: default 30, at most 600. Past 90 a Linux command runs as a background job in the capsule and this call still waits for it and returns its output. Past timeoutSec the answer has timedOut true and the command keeps running in the capsule; with a timeout over 90 the answer also has the output so far and outputDir, the folder where the rest goes (out and err). A Windows PowerShell command takes one call, which ends after about 2 minutes: start longer Windows work with Start-Process and read its output file later.";
 
-function execAnswer(r: { stdout: string; stderr: string; exitCode: number; timedOut?: boolean }) {
-  return { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, ...(r.timedOut ? { timedOut: true } : {}) };
+function execAnswer(r: { stdout: string; stderr: string; exitCode: number; timedOut?: boolean; outputDir?: unknown }) {
+  return {
+    stdout: r.stdout,
+    stderr: r.stderr,
+    exitCode: r.exitCode,
+    ...(r.timedOut ? { timedOut: true } : {}),
+    ...(r.timedOut && typeof r.outputDir === "string" ? { outputDir: r.outputDir } : {}),
+  };
 }
 
 server.registerTool(

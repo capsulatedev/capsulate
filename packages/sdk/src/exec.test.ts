@@ -40,16 +40,16 @@ test("an exec waits for its own timeout plus the margin, not the client's 120 s"
   for (const none of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(execWaitMs(none), 60_000, String(none));
 });
 
-test("cap exec --timeout 300 still has its answer after 2 minutes", async (t) => {
+test("an exec waits for its own timeout even past a shorter client timeout", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { fetchImpl, calls } = heldFetch();
-  const pending = client(fetchImpl).capsules.exec("sess-1", ["sleep", "200"], { timeoutSec: 300 });
+  const pending = client(fetchImpl, 60_000).capsules.exec("sess-1", ["sleep", "85"], { timeoutSec: 90 });
   await Promise.resolve();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0]!.body?.timeoutSec, 300, "the API is asked for 300 s");
-  t.mock.timers.tick(121_000);
-  assert.equal(calls[0]!.signal.aborted, false, "cut at the client's 120 s, as before the fix");
-  t.mock.timers.tick(79_000);
+  assert.equal(calls[0]!.body?.timeoutSec, 90, "the API is asked for 90 s");
+  t.mock.timers.tick(61_000);
+  assert.equal(calls[0]!.signal.aborted, false, "cut at the client's 60 s, as before the fix");
+  t.mock.timers.tick(25_000);
   calls[0]!.answer(done);
   assert.deepEqual(await pending, done);
 });
@@ -57,29 +57,33 @@ test("cap exec --timeout 300 still has its answer after 2 minutes", async (t) =>
 test("an exec whose answer never comes stops waiting after its timeout plus the margin, and says so", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { fetchImpl, calls } = heldFetch();
-  const pending = client(fetchImpl).capsules.exec("sess-1", ["sleep", "999"], { timeoutSec: 300 });
+  const pending = client(fetchImpl, 30_000).capsules.exec("sess-1", ["sleep", "999"], { timeoutSec: 60 });
   await Promise.resolve();
-  t.mock.timers.tick(329_999);
+  t.mock.timers.tick(89_999);
   assert.equal(calls[0]!.signal.aborted, false);
   t.mock.timers.tick(1);
   assert.equal(calls[0]!.signal.aborted, true);
   await assert.rejects(pending, (e: unknown) => {
     assert.ok(e instanceof CapsulateError);
     assert.equal(e.status, 0);
-    assert.match(e.message, /No answer to POST \/sessions\/sess-1\/exec within 330 s: the client stopped waiting/);
+    assert.match(e.message, /No answer to POST \/sessions\/sess-1\/exec within 90 s: the client stopped waiting/);
     return true;
   });
 });
 
-test("run passes its timeout through, so cap run --timeout 600 waits too", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+test("run passes its timeout through: 600 s starts a background job with the python command (BUG-131)", async () => {
   const { fetchImpl, calls } = heldFetch();
-  const pending = client(fetchImpl).capsules.run("sess-1", "import time; time.sleep(500)", { lang: "python", timeoutSec: 600 });
-  await Promise.resolve();
-  assert.equal(calls[0]!.body?.timeoutSec, 600);
-  t.mock.timers.tick(600_000);
-  assert.equal(calls[0]!.signal.aborted, false);
-  calls[0]!.answer(done);
+  const code = "import time; time.sleep(500)";
+  const pending = client(fetchImpl).capsules.run("sess-1", code, { lang: "python", timeoutSec: 600 });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls[0]!.body?.timeoutSec, 30, "the start is short");
+  assert.deepEqual((calls[0]!.body?.cmd as string[]).slice(-3), ["python3", "-c", code]);
+  // A capsule that cannot start a job answers without our header: the command then takes one call.
+  calls[0]!.answer({ stdout: "", stderr: "", exitCode: 1 });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls[1]!.body?.cmd, ["python3", "-c", code]);
+  assert.equal(calls[1]!.body?.timeoutSec, 600);
+  calls[1]!.answer(done);
   assert.deepEqual(await pending, done);
 });
 
@@ -102,4 +106,39 @@ test("every other call keeps the client's timeout, and its error says the client
   t.mock.timers.tick(120_000);
   assert.equal(calls[0]!.signal.aborted, true);
   await assert.rejects(pending, /No answer to GET \/sessions\/sess-1 within 120 s/);
+});
+
+// BUG-131 (live check of 0.8.2, 2026-12-11): through api.capsulate.dev a 200 s exec got Cloudflare's 524 at 126 s, as a
+// bare "Request failed with status 524", while the command ran on. Linux commands past 90 s now run as jobs
+// (longexec.test.ts); a single call that still meets the edge (a long Windows program) says what happened.
+function answering(status: number, body: unknown) {
+  const fetchImpl = (async () =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status })) as typeof fetch;
+  return client(fetchImpl);
+}
+
+test("an exec the edge gave up on (524) says the command still runs and to use the background", async () => {
+  await assert.rejects(answering(524, "error code: 524").capsules.exec("sess-1", ["powershell.exe", "-Command", "Start-Sleep 200"], { timeoutSec: 300 }), (e: unknown) => {
+    assert.ok(e instanceof CapsulateError);
+    assert.equal(e.status, 524, "the status is kept");
+    assert.match(e.message, /gateway stopped waiting for this command \(HTTP 524\)/);
+    assert.match(e.message, /one call through api\.capsulate\.dev ends after about 2 minutes/);
+    assert.match(e.message, /still running in the capsule/);
+    assert.match(e.message, /in the background/);
+    assert.match(e.message, /Start-Process/);
+    assert.equal(e.request.path, "/sessions/sess-1/exec");
+    return true;
+  });
+});
+
+test("a 504 reads the same, and run goes through it too", async () => {
+  await assert.rejects(answering(504, "Gateway Timeout").capsules.run("sess-1", "sleep 80", { timeoutSec: 90 }), (e: unknown) =>
+    e instanceof CapsulateError && e.status === 504 && /gateway stopped waiting/.test(e.message),
+  );
+});
+
+test("the API's own 502 for a refused command keeps its message", async () => {
+  await assert.rejects(answering(502, "Exec failed: guest agent not ready").capsules.exec("sess-1", ["true"]), (e: unknown) =>
+    e instanceof CapsulateError && e.status === 502 && e.message === "Exec failed: guest agent not ready",
+  );
 });

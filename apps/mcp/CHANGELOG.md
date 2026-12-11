@@ -4,7 +4,7 @@
 
 ## 0.8.2 (2026-12-11)
 
-- `capsulate_exec` and `capsulate_run_code` wait for the whole `timeoutSec`, up to 600 s (BUG-127; they were cut at 120 s), explain it in their schema, and answer `timedOut: true` when the command outlived it.
+- `capsulate_exec` and `capsulate_run_code` wait for the whole `timeoutSec`, up to 600 s, through the API (BUG-127, BUG-131; they were cut at 120 s, and any call through api.capsulate.dev ends after about 2 minutes): past 90 s a Linux command runs as a background job that the tool waits for (through the SDK). They explain it in their schema, and answer `timedOut: true` when the command outlived it, with the output so far and `outputDir` for a timeout over 90 s.
 - `capsulate_snapshot` answers the snapshot's size as `bytes` (it answered nothing, reading a field the API does not send; BUG-128).
 - A refusal's next step is in the tool error (BUG-121, through the SDK).
 

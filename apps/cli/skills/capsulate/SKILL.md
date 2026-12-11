@@ -38,8 +38,10 @@ cap cp ./local.py <id>:/home/capsulate/local.py  # copy in (ID:PATH is the capsu
 cap cp <id>:/home/capsulate/out.csv ./out.csv    # copy out
 ```
 
-The home folder is `/home/capsulate`. A command gets 30 s by default and up to 600 with `cap exec --timeout 300 <id> -- ...`;
-past it the command keeps running but its output is lost, so start longer work in the background with a log:
+The home folder is `/home/capsulate`. A command gets 30 s by default and up to 600 with `cap exec --timeout 300 <id> -- ...`
+(past 90 s cap runs it in the background in the capsule and waits for it). Past its timeout the command keeps running;
+with a timeout over 90 s cap prints its output so far and where the rest goes. For work longer than 10 minutes, start
+it in the background yourself:
 `cap exec <id> -- sh -c 'setsid sh -c "python3 job.py; echo finished: \$?" > /tmp/job.log 2>&1 < /dev/null &'`, then
 `cap exec <id> -- tail /tmp/job.log` (its last line reads `finished: <exit code>` once the job has ended).
 Linux is Ubuntu 22.04 with Python 3.10. On a desktop the screen is X display `:1` (exec sets `DISPLAY=:1` for you).
