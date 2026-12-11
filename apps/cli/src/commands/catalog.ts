@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 import { withClient } from "./_shared.js";
-import { result, table } from "../output.js";
+import { result, table, fmtBytes } from "../output.js";
 
 export function registerCatalog(program: Command): void {
   program
@@ -37,7 +37,7 @@ export function registerCatalog(program: Command): void {
       withClient(command, async (client) => {
         const list = await client.templates.list();
         result(list, (rows: any[]) =>
-          table(rows.map((t) => ({ id: t.id, name: t.name ?? "", home: t.home ?? "", created: (t.createdAt ?? "").slice(0, 19) })), ["id", "name", "home", "created"]),
+          table(rows.map((t) => ({ id: t.id, name: t.name ?? "", size: fmtBytes(t.bytes), home: t.home ?? "", created: (t.createdAt ?? "").slice(0, 19) })), ["id", "name", "size", "home", "created"]),
         );
       }),
     );

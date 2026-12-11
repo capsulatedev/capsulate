@@ -178,3 +178,41 @@ test("capsulate_get never hands the agent the capsule's SSH key or desktop passw
   assert.equal(body.connectionPortSsh, 33002, "the rest of the capsule is still there");
   assert.match(body.login, /not given to agents/i, "the agent is told where the login is");
 });
+
+// BUG-127: an exec's timeout is explained to the agent, and an answer that outlived it says so (exit code -1 alone read
+// like a failed command).
+test("capsulate_exec explains its timeout and says when a command outlived it", async (t) => {
+  let asked;
+  const http = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      if (req.method === "POST" && req.url === "/api/v1/sessions/sess-127/exec") {
+        asked = JSON.parse(raw);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ stdout: "", stderr: "", exitCode: -1, timedOut: true, durationMs: 5000 }));
+        return;
+      }
+      res.writeHead(404, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: "not found" }));
+    });
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  const { server } = await initialized({ CAPSULATE_BASE_URL: `http://127.0.0.1:${http.address().port}` });
+  t.after(() => {
+    server.child.kill();
+    http.close();
+  });
+  const list = await server.call("tools/list", {});
+  for (const name of ["capsulate_exec", "capsulate_run_code"]) {
+    const tool = list.result.tools.find((x) => x.name === name);
+    assert.match(tool.inputSchema.properties.timeoutSec.description, /default 30, at most 600/, name);
+  }
+  const got = await server.call("tools/call", {
+    name: "capsulate_exec",
+    arguments: { sessionId: "sess-127", command: ["sleep", "10"], timeoutSec: 5 },
+  });
+  assert.equal(got.result?.isError, undefined, JSON.stringify(got));
+  assert.equal(asked.timeoutSec, 5);
+  assert.deepEqual(JSON.parse(got.result.content[0].text), { stdout: "", stderr: "", exitCode: -1, timedOut: true });
+});

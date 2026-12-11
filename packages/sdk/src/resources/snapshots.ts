@@ -3,6 +3,7 @@
 // clone-from-snapshot launch: capsules.create({ snapshot: id }).
 
 import type { Http } from "../http.js";
+import { withSizeBytes } from "../internal.js";
 import type { Snapshot, SnapshotList } from "../types.js";
 
 const enc = encodeURIComponent;
@@ -13,12 +14,12 @@ export class Snapshots {
   /** List a capsule's snapshots. */
   async list(sessionId: string): Promise<Snapshot[]> {
     const res = await this.http.get<SnapshotList>(`/sessions/${enc(sessionId)}/snapshots`);
-    return res.snapshots ?? [];
+    return (res.snapshots ?? []).map(withSizeBytes);
   }
 
-  /** Capture a snapshot of the capsule's current state. Billed by stored delta bytes. */
-  create(sessionId: string, name?: string): Promise<Snapshot> {
-    return this.http.post<Snapshot>(`/sessions/${enc(sessionId)}/snapshot`, name ? { name } : {});
+  /** Capture a snapshot of the capsule's current state. Billed by stored delta bytes (`bytes`). */
+  async create(sessionId: string, name?: string): Promise<Snapshot> {
+    return withSizeBytes(await this.http.post<Snapshot>(`/sessions/${enc(sessionId)}/snapshot`, name ? { name } : {}));
   }
 
   /** Delete a snapshot (reclaims its stored bytes). */

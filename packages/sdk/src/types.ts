@@ -183,12 +183,17 @@ export interface ExecResult {
   exitCode: number;
   durationMs?: number;
   truncated?: boolean;
+  /** The command was still running when its timeout passed: exitCode is -1, the output is not returned, and the
+   *  command goes on running in the capsule. */
+  timedOut?: boolean;
   [key: string]: unknown;
 }
 
 export interface ExecOptions {
   stdin?: string;
   cwd?: string;
+  /** Seconds the command may run: default 30, at most 600. The call waits that long (plus a margin for the answer),
+   *  even past the client's `timeoutMs`. */
   timeoutSec?: number;
 }
 
@@ -531,6 +536,7 @@ export interface Recording {
   retentionTier?: string;
   /** When the recording is deleted; absent means it is kept until someone deletes it. */
   expiresAt?: string;
+  /** @deprecated The API does not send it: read `bytes`. */
   sizeBytes?: number;
   durationMs?: number;
   createdAt?: string;
@@ -592,6 +598,9 @@ export interface Snapshot {
   sessionId?: string;
   teamId?: string;
   name?: string;
+  /** What the snapshot holds on disk: its copy-on-write delta from the capsule's image, in bytes (what is billed). */
+  bytes?: number;
+  /** @deprecated Read `bytes`. A copy of it the SDK fills in (the API never sent `sizeBytes`; BUG-128). */
   sizeBytes?: number;
   golden?: string;
   version?: string;
@@ -611,6 +620,9 @@ export interface Template {
   id: string;
   teamId?: string;
   name?: string;
+  /** The template's stored layer, in bytes (what is billed). */
+  bytes?: number;
+  /** @deprecated Read `bytes`. A copy of it the SDK fills in (the API never sent `sizeBytes`; BUG-128). */
   sizeBytes?: number;
   home?: string;
   createdAt?: string;

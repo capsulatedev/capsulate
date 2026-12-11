@@ -1,6 +1,6 @@
 {
   "name": "@capsulate/mcp",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Capsulate MCP server: give Claude, Cursor and any MCP client the ability to launch and drive cloud sandboxes (capsules).",
   "license": "MIT",
   "type": "module",
@@ -27,7 +27,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@capsulate/sdk": "^0.8.1",
+    "@capsulate/sdk": "^0.8.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^3.25.0"
   },

@@ -48,13 +48,37 @@ import type {
 
 const enc = encodeURIComponent;
 
+/** The API's exec timeout when the call sets none, and the most it accepts (contracts ExecDefaultTimeoutSec, ExecMaxTimeoutSec). */
+export const EXEC_DEFAULT_TIMEOUT_SEC = 30;
+export const EXEC_MAX_TIMEOUT_SEC = 600;
+/** How much longer than its own timeout an exec's answer may take: the API waits 15 s past it for the node, then
+ *  the answer crosses the network. */
+export const EXEC_ANSWER_MARGIN_MS = 30_000;
+
+/**
+ * How long the client waits for an exec's answer: the command's own timeout plus the margin (BUG-127). Before, every
+ * exec was cut by the client's 120 s request timeout, so `--timeout 300` stopped waiting after 2 minutes while the
+ * command ran on. A timeout over the API's maximum is refused by the API at once, so it counts as the maximum here.
+ */
+export function execWaitMs(timeoutSec?: number): number {
+  const sec =
+    typeof timeoutSec === "number" && Number.isFinite(timeoutSec) && timeoutSec > 0
+      ? Math.min(timeoutSec, EXEC_MAX_TIMEOUT_SEC)
+      : EXEC_DEFAULT_TIMEOUT_SEC;
+  return Math.ceil(sec * 1000) + EXEC_ANSWER_MARGIN_MS;
+}
+
 export async function exec(
   http: Http,
   sessionId: string,
   cmd: string[],
   opts: ExecOptions = {},
 ): Promise<ExecResult> {
-  return http.post<ExecResult>(`/sessions/${enc(sessionId)}/exec`, { sessionId, cmd, ...opts });
+  return http.post<ExecResult>(
+    `/sessions/${enc(sessionId)}/exec`,
+    { sessionId, cmd, ...opts },
+    { minTimeoutMs: execWaitMs(opts.timeoutSec) },
+  );
 }
 
 /**

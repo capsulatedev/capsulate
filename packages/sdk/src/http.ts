@@ -11,7 +11,8 @@ export interface HttpConfig {
   apiKey?: string;
   /** A Keycloak access token (interactive auth — equivalent to a dashboard login). */
   token?: string;
-  /** Per-request timeout in ms (default 120s). */
+  /** Per-request timeout in ms (default 120 s). A call that asks the server to wait longer (an exec with a longer
+   *  `timeoutSec`) waits as long as it asked for, even past this. */
   timeoutMs?: number;
   /** Optional fetch override (testing). */
   fetch?: typeof fetch;
@@ -62,7 +63,13 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Extra headers for this request (e.g. an Idempotency-Key). */
   headers?: Record<string, string>;
+  /** Wait at least this long (ms) for this request, even when the client's `timeoutMs` is shorter: for a call the
+   *  server itself may hold for minutes (an exec with a long `timeoutSec`, BUG-127). Never shortens the client's. */
+  minTimeoutMs?: number;
 }
+
+/** The client's request timeout when none is set. */
+export const DEFAULT_TIMEOUT_MS = 120_000;
 
 /** A response's Retry-After in seconds, when it gives one as a number (the HTTP-date form is not used by the API). */
 function retryAfter(res: Response): number | undefined {
@@ -135,7 +142,12 @@ export class Http {
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), this.cfg.timeoutMs ?? 120_000);
+    const waitMs = Math.max(this.cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS, opts.minTimeoutMs ?? 0);
+    let timedOut = false;
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, waitMs);
     const signal = opts.signal ?? controller.signal;
 
     let res: Response;
@@ -143,6 +155,14 @@ export class Http {
       res = await this.doFetch(url, { method, headers, body: bodyInit, signal });
     } catch (err: unknown) {
       clearTimeout(timeout);
+      if (timedOut && !opts.signal) {
+        // "This operation was aborted" read like a dropped connection; say it was this client that stopped waiting.
+        throw new CapsulateError(
+          `No answer to ${method} ${path} within ${fmtWait(waitMs)}: the client stopped waiting (its timeoutMs). ` +
+            `The request may still be running on the server.`,
+          { status: 0, request: { method, path } },
+        );
+      }
       let msg = err instanceof Error ? err.message : String(err);
       // Node's fetch reports "fetch failed" and hides the reason (ENOTFOUND, ECONNREFUSED,
       // a TLS error) on err.cause; surface it so users can see why.
@@ -204,8 +224,8 @@ export class Http {
       const msg = typeof b.message === "string" ? b.message : "";
       // A machine code with a human message ({"error":"browser_error","message":"no element named ..."}):
       // the message says what happened; the code stays on CapsulateError.body.
-      if (msg && (!code || /^[a-z0-9_]+$/.test(code))) return msg;
-      if (code) return code;
+      const said = msg && (!code || /^[a-z0-9_]+$/.test(code)) ? msg : code;
+      if (said) return withSuggestion(said, b.suggestion);
     }
     if (typeof body === "string" && body.trim()) return body.trim();
     return `Request failed with status ${status}`;
@@ -223,4 +243,19 @@ export class Http {
   delete<T>(path: string, opts?: RequestOptions): Promise<T> {
     return this.request<T>("DELETE", path, opts);
   }
+}
+
+/** A wait in words, in seconds like `--timeout`: "120 s", "630 s" ("250 ms" under a second). */
+function fmtWait(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`;
+}
+
+// The next step a refusal names ({"error":"...limit reached (1)","suggestion":"Free accounts run one capsule at a
+// time. Destroy the one that is running, or buy credits to run more at once."}) goes into the message, so the CLI,
+// the MCP server and any agent see it and not only the refusal (BUG-121, second fresh user walk, 2026-12-10).
+// It stays on CapsulateError.body.suggestion too.
+function withSuggestion(said: string, suggestion: unknown): string {
+  const next = typeof suggestion === "string" ? suggestion.trim() : "";
+  if (!next || said.includes(next)) return said;
+  return `${said.trim().replace(/[.:;,\s]+$/, "")}. ${next}`;
 }

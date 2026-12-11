@@ -54,10 +54,10 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.8.1",
+  userAgent: "capsulate-mcp/0.8.2",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.8.1" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.8.2" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}
@@ -301,6 +301,15 @@ server.registerTool(
 
 // ---- interaction ----
 
+// BUG-127: what an agent needs to know about an exec's timeout, and an answer that says when the command outlived it
+// (exit code -1 alone read like a failed command).
+const EXEC_TIMEOUT_HELP =
+  "Seconds the command may run: default 30, at most 600. Past it the answer has timedOut true and no output, and the command keeps running in the capsule; for longer work start it in the background with its output in a log file, and read the file later.";
+
+function execAnswer(r: { stdout: string; stderr: string; exitCode: number; timedOut?: boolean }) {
+  return { stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode, ...(r.timedOut ? { timedOut: true } : {}) };
+}
+
 server.registerTool(
   "capsulate_exec",
   {
@@ -311,7 +320,7 @@ server.registerTool(
       sessionId: z.string(),
       command: z.array(z.string()).describe("Command as an argv array"),
       cwd: z.string().optional(),
-      timeoutSec: z.number().optional(),
+      timeoutSec: z.number().optional().describe(EXEC_TIMEOUT_HELP),
     },
   },
   async (args) => {
@@ -320,7 +329,7 @@ server.registerTool(
         cwd: args.cwd,
         timeoutSec: args.timeoutSec,
       });
-      return ok({ stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode });
+      return ok(execAnswer(r));
     } catch (e) {
       return err(e);
     }
@@ -337,7 +346,7 @@ server.registerTool(
       sessionId: z.string(),
       code: z.string(),
       lang: z.enum(["python", "node", "bash", "powershell"]).optional(),
-      timeoutSec: z.number().optional(),
+      timeoutSec: z.number().optional().describe(EXEC_TIMEOUT_HELP),
     },
   },
   async (args) => {
@@ -346,7 +355,7 @@ server.registerTool(
         lang: args.lang ?? "bash",
         timeoutSec: args.timeoutSec,
       });
-      return ok({ stdout: r.stdout, stderr: r.stderr, exitCode: r.exitCode });
+      return ok(execAnswer(r));
     } catch (e) {
       return err(e);
     }
@@ -534,7 +543,7 @@ server.registerTool(
   async (args) => {
     try {
       const s = await cap.capsules.snapshots.create(args.sessionId, args.name);
-      return ok({ snapshotId: s.id, sizeBytes: s.sizeBytes });
+      return ok({ snapshotId: s.id, bytes: s.bytes });
     } catch (e) {
       return err(e);
     }

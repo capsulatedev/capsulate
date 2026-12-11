@@ -1,7 +1,7 @@
 // Catalog surfaces — what you can launch and what it costs. The control plane is
 // the source of truth (§16); these are read-only.
 
-import type { ClientContext } from "../internal.js";
+import { withSizeBytes, type ClientContext } from "../internal.js";
 import type { Bundle, CatalogArtifact, Template } from "../types.js";
 
 export class Catalog {
@@ -28,6 +28,7 @@ export class Templates {
   /** The team's saved templates ("Your templates" library). Launch via capsules.create({ snapshot }). */
   async list(teamId?: string): Promise<Template[]> {
     const tid = await this.ctx.resolveTeamId(teamId);
-    return this.ctx.http.get<Template[]>(`/teams/${encodeURIComponent(tid)}/templates`);
+    const list = await this.ctx.http.get<Template[]>(`/teams/${encodeURIComponent(tid)}/templates`);
+    return Array.isArray(list) ? list.map(withSizeBytes) : list;
   }
 }

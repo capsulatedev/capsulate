@@ -2,6 +2,13 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.2 (2026-12-11)
+
+- `cap exec --timeout` and `cap run --timeout` wait for the whole timeout, up to 600 s (BUG-127). Before, `cap` stopped waiting after 120 s ("This operation was aborted") while the command ran on in the capsule. The help says the default (30) and the maximum, and a command that outlived its timeout prints that it is still running, that its output is not returned, and what to do.
+- `cap checkpoint`, `cap checkpoint list`, `cap snapshot create` and `cap snapshot list` show the real size (they showed 0 B, reading a field the API does not send; BUG-128). `cap templates` has a size column.
+- A refusal's next step is printed with it ("... Free accounts run one capsule at a time. Destroy the one that is running, or buy credits to run more at once."; BUG-121, through the SDK).
+- The bundled agent skill says how long a command may run, how to run longer work in the background, and that Linux is Ubuntu 22.04 with Python 3.10 and the desktop is display `:1` (BUG-129).
+
 ## 0.8.1 (2026-12-10)
 
 - `cap demo create` and `cap snapshot restore` without `--size` use `1c2g`, a size every plan runs (was `2c4g`; BUG-94).

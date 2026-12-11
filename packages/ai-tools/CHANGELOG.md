@@ -2,6 +2,10 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.8.2 (2026-12-11)
+
+- Ships with `@capsulate/sdk` 0.8.2: a refusal's next step is in the error (BUG-121). The exec tools keep the API's 30 s default (they take no timeout), so the SDK's longer exec wait (BUG-127) does not change them.
+
 ## 0.8.1 (2026-12-10)
 
 - `capsulate_launch` defaults to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).

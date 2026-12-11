@@ -4,6 +4,8 @@ import { withClient, parseKeyVals } from "./_shared.js";
 import { result, out, success, table, isJsonMode } from "../output.js";
 import { envFromFlags } from "../dotenv.js";
 
+const DOCS_URL = process.env.CAPSULATE_DOCS_URL || "https://docs.capsulate.dev";
+
 function capsuleRow(c: any) {
   return {
     id: c.sessionId,
@@ -136,7 +138,7 @@ export function registerCapsules(program: Command): void {
     .allowUnknownOption(true)
     .allowExcessArguments(true)
     .option("--cwd <dir>", "Working directory (place before <id>)")
-    .option("--timeout <sec>", "Timeout in seconds (place before <id>)", (v) => parseInt(v, 10))
+    .option("--timeout <sec>", "Seconds the command may run: default 30, at most 600 (place before <id>)", (v) => parseInt(v, 10))
     .option("--stdin <text>", "Pass text on stdin (place before <id>)")
     .action((id: string, cmdArg: string[], _o, command: Command) =>
       withClient(command, async (client) => {
@@ -148,13 +150,7 @@ export function registerCapsules(program: Command): void {
           timeoutSec: local.timeout,
           stdin: local.stdin,
         });
-        if (isJsonMode()) {
-          out(r);
-        } else {
-          if (r.stdout) process.stdout.write(r.stdout);
-          if (r.stderr) process.stderr.write(r.stderr);
-          if (r.exitCode) process.exitCode = r.exitCode;
-        }
+        printExec(r, local.timeout);
       }),
     );
 
@@ -162,17 +158,12 @@ export function registerCapsules(program: Command): void {
     .command("run <id> <code>")
     .description("Run a snippet of code in a capsule")
     .option("-l, --lang <lang>", "python | node | bash | powershell (Windows)", "bash")
-    .option("--timeout <sec>", "Timeout in seconds", (v) => parseInt(v, 10))
+    .option("--timeout <sec>", "Seconds the code may run: default 30, at most 600", (v) => parseInt(v, 10))
     .action((id: string, code: string, _o, command: Command) =>
       withClient(command, async (client) => {
         const local = command.opts<{ lang?: any; timeout?: number }>();
         const r = await client.capsules.run(id, code, { lang: local.lang, timeoutSec: local.timeout });
-        if (isJsonMode()) out(r);
-        else {
-          if (r.stdout) process.stdout.write(r.stdout);
-          if (r.stderr) process.stderr.write(r.stderr);
-          if (r.exitCode) process.exitCode = r.exitCode;
-        }
+        printExec(r, local.timeout);
       }),
     );
 
@@ -216,6 +207,31 @@ export function registerCapsules(program: Command): void {
         result(r, () => `✓ Set ${Object.keys(vars).length} variable(s) in ${id}`);
       }),
     );
+}
+
+// An exec's answer as cap prints it: the output, the command's exit code as cap's own, and a line when the command
+// outlived its timeout (BUG-127). That answer has exit code -1 and no output, which read as a silent failure.
+function printExec(r: { stdout?: string; stderr?: string; exitCode?: number; timedOut?: boolean }, timeoutSec?: number): void {
+  if (isJsonMode()) {
+    out(r);
+    return;
+  }
+  if (r.stdout) process.stdout.write(r.stdout);
+  if (r.stderr) process.stderr.write(r.stderr);
+  const note = timedOutNote(r, timeoutSec);
+  if (note) process.stderr.write(note + "\n");
+  if (r.exitCode) process.exitCode = r.exitCode;
+}
+
+/** The line cap prints when an exec outlived its timeout, or undefined. */
+export function timedOutNote(r: { timedOut?: boolean }, timeoutSec?: number): string | undefined {
+  if (!r.timedOut) return undefined;
+  const sec = timeoutSec && timeoutSec > 0 ? Math.min(timeoutSec, 600) : 30;
+  const next = sec < 600 ? "Give it longer with --timeout (at most 600), or start" : "Start";
+  return (
+    `Timed out after ${sec} s: the command is still running in the capsule, and its output is not returned. ` +
+    `${next} it in the background and read its log later (${DOCS_URL}/cli).`
+  );
 }
 
 /**

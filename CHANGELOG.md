@@ -2,6 +2,13 @@
 
 All four packages share a version.
 
+## 0.8.2 (2026-12-11)
+
+- An exec waits as long as its own timeout asks, up to 600 s (BUG-127): the SDK's `exec` and `run`, `cap exec --timeout` and `cap run --timeout`, and `capsulate_exec` and `capsulate_run_code` in the MCP server. Before, every request was cut at 120 s ("This operation was aborted") while the command ran on in the capsule. A command that outlives its timeout answers `timedOut: true`; `cap` says it is still running and what to do.
+- Checkpoint, snapshot and template sizes are real (BUG-128): `Snapshot.bytes` and `Template.bytes` in the SDK (`sizeBytes` stays as a deprecated copy), the size in `cap checkpoint`, `cap snapshot` and `cap templates`, and `bytes` in `capsulate_snapshot`. They read 0 B before.
+- A refusal's next step is in the error (BUG-121): when the API names one, `CapsulateError.message` ends with it, so the CLI, the MCP server, ai-tools and agents show it.
+- The bundled agent skill says how long a command may run, how to run longer work in the background, and that Linux is Ubuntu 22.04 with Python 3.10 and the desktop is display `:1` (BUG-129).
+
 ## 0.8.1 (2026-12-10)
 
 - Security (SEC-151): no MCP tool answer carries a capsule's SSH key, certificate or desktop password anymore, and `capsulate_get` says where a person finds the login. The CLI hides them in everything it prints, `--json` included; `--show-secrets` prints them for that run. The API now gives them only in the launch's answer, never on a read with an API key. The SDK keeps the launch's login on `refresh()`.

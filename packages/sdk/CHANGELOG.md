@@ -2,6 +2,12 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.2 (2026-12-11)
+
+- An exec waits as long as its own timeout asks (BUG-127): `exec` and `run` wait their `timeoutSec` (default 30, at most 600) plus 30 s for the answer, even past the client's `timeoutMs`. Before, every request was cut at 120 s, so a longer command ended in "This operation was aborted" while it ran on in the capsule. A request the client stops waiting for now says so ("No answer to POST ... within 330 s: the client stopped waiting"). `ExecResult.timedOut` is typed: the command outlived its timeout, `exitCode` is -1, its output is not returned and it goes on running.
+- `Snapshot.bytes` and `Template.bytes`: the size the API sends (BUG-128). The types said `sizeBytes`, which the API never sent, so every checkpoint read as 0 B. Snapshots, checkpoints and saved templates also carry `sizeBytes` as a copy of `bytes` (deprecated) for code written against 0.8.1.
+- A refusal's next step is in the error's message: when the API names one (`suggestion`, for example "Free accounts run one capsule at a time. Destroy the one that is running, or buy credits to run more at once." after a refused second launch), `CapsulateError.message` ends with it, so the CLI, the MCP server and agents show it. It stays on `CapsulateError.body.suggestion` (BUG-121).
+
 ## 0.8.1 (2026-12-10)
 
 - Demo links default to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).

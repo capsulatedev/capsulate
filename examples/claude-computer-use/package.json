@@ -10,8 +10,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
-    "@capsulate/ai-tools": "^0.8.1",
-    "@capsulate/sdk": "^0.8.1"
+    "@capsulate/ai-tools": "^0.8.2",
+    "@capsulate/sdk": "^0.8.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

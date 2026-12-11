@@ -52,6 +52,7 @@ cap launch -t ubuntu --no-network                     # no internet at all (0.8.
 cap launch -t ubuntu --persistent --idle-minutes 30   # a computer that sleeps when idle (0.8.0)
 cap ls                                                # list active capsules
 cap exec <id> python3 -c "print(42)"               # run a command
+cap exec --timeout 300 <id> python3 train.py          # give it up to 600 s (default 30)
 cap run <id> "print(40+2)" --lang python              # run a snippet
 cap cp ./app.py <id>:/workspace/app.py                # upload a file
 cap cp <id>:/workspace/out.txt ./out.txt              # download a file

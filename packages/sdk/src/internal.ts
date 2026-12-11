@@ -13,6 +13,16 @@ export interface ClientContext {
   launchTeamId?(explicit?: string): Promise<string | undefined>;
 }
 
+/**
+ * A snapshot's or template's size as the SDK hands it out (BUG-128). The API names it `bytes`; SDK 0.8.1 and older
+ * typed it `sizeBytes`, which the API never sent, so the CLI showed every checkpoint as 0 B. `sizeBytes` stays as a
+ * copy of `bytes` for code written against those versions.
+ */
+export function withSizeBytes<T extends { bytes?: number; sizeBytes?: number }>(x: T): T {
+  if (x && typeof x === "object" && typeof x.bytes === "number" && x.sizeBytes === undefined) x.sizeBytes = x.bytes;
+  return x;
+}
+
 /** Base64-encode a UTF-8 string (binary-safe, works in Node and browsers). */
 export function encodeBase64(text: string): string {
   if (typeof Buffer !== "undefined") return Buffer.from(text, "utf-8").toString("base64");

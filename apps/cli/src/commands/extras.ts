@@ -14,7 +14,7 @@ export function registerExtras(program: Command): void {
       withClient(command, async (client) => {
         const local = command.opts<{ name?: string }>();
         const s = await client.capsules.snapshots.create(id, local.name);
-        result(s, (d: any) => `✓ Snapshot ${d.id} (${fmtBytes(d.sizeBytes)})`);
+        result(s, (d: any) => `✓ Snapshot ${d.id} (${fmtBytes(d.bytes)})`);
       }),
     );
   snap
@@ -25,7 +25,7 @@ export function registerExtras(program: Command): void {
         const list = await client.capsules.snapshots.list(id);
         result(list, (rows: any[]) =>
           table(
-            rows.map((s) => ({ id: s.id, name: s.name ?? "", size: fmtBytes(s.sizeBytes), created: (s.createdAt ?? "").slice(0, 19) })),
+            rows.map((s) => ({ id: s.id, name: s.name ?? "", size: fmtBytes(s.bytes), created: (s.createdAt ?? "").slice(0, 19) })),
             ["id", "name", "size", "created"],
           ),
         );
@@ -72,7 +72,7 @@ export function registerExtras(program: Command): void {
     .action((id: string, _o, command: Command) =>
       withClient(command, async (client) => {
         const r = await client.capsules.recordings.stop(id);
-        result(r, (d: any) => (d?.id ? `✓ saved recording ${d.id} (${fmtBytes(d.bytes ?? d.sizeBytes)})` : `✓ stopped (nothing captured)`));
+        result(r, (d: any) => (d?.id ? `✓ saved recording ${d.id} (${fmtBytes(d.bytes)})` : `✓ stopped (nothing captured)`));
       }),
     );
   rec
@@ -95,7 +95,7 @@ export function registerExtras(program: Command): void {
             rows.map((r) => ({
               id: r.id,
               kind: r.kind ?? "",
-              size: fmtBytes(r.bytes ?? r.sizeBytes),
+              size: fmtBytes(r.bytes),
               created: (r.startedAt ?? r.createdAt ?? "").slice(0, 19),
               deleted: (r.expiresAt ?? "").slice(0, 10),
             })),

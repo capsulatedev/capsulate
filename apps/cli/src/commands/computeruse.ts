@@ -393,7 +393,7 @@ export function registerComputerUse(program: Command): void {
           return;
         }
         process.stdout.write(`${s.id}\n`);
-        success(`Checkpoint ${s.id}${s.name ? ` "${s.name}"` : ""} captured (${fmtBytes(s.sizeBytes)})`);
+        success(`Checkpoint ${s.id}${s.name ? ` "${s.name}"` : ""} captured (${fmtBytes(s.bytes)})`);
       }),
     );
   cp.command("list <id>")
@@ -406,7 +406,7 @@ export function registerComputerUse(program: Command): void {
             rows.map((s) => ({
               id: s.id,
               name: s.name ?? "",
-              size: fmtBytes(s.sizeBytes),
+              size: fmtBytes(s.bytes),
               created: String(s.createdAt ?? "").slice(0, 19),
             })),
             ["id", "name", "size", "created"],

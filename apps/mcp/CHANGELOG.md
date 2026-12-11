@@ -2,6 +2,12 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.2 (2026-12-11)
+
+- `capsulate_exec` and `capsulate_run_code` wait for the whole `timeoutSec`, up to 600 s (BUG-127; they were cut at 120 s), explain it in their schema, and answer `timedOut: true` when the command outlived it.
+- `capsulate_snapshot` answers the snapshot's size as `bytes` (it answered nothing, reading a field the API does not send; BUG-128).
+- A refusal's next step is in the tool error (BUG-121, through the SDK).
+
 ## 0.8.1 (2026-12-10)
 
 - `capsulate_launch` defaults to `1c2g`, a size every plan runs (was `2c4g`, which a Free account is refused; BUG-94).

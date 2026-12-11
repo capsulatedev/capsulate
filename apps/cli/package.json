@@ -1,6 +1,6 @@
 {
   "name": "@capsulate/cli",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "The Capsulate CLI: launch and drive cloud sandboxes (capsules) from your terminal, with full parity with the dashboard.",
   "license": "MIT",
   "type": "module",
@@ -29,7 +29,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@capsulate/sdk": "^0.8.1",
+    "@capsulate/sdk": "^0.8.2",
     "commander": "^12.1.0"
   },
   "keywords": [
