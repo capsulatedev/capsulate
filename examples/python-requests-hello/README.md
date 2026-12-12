@@ -28,6 +28,13 @@ exit code 0
 destroyed sess-ubuntu-22.04-headless-0a1b2c3d, credits used: 0.1
 ```
 
+## The short version
+
+`short.py` is the same four calls in 22 lines, without the error handling and without the `finally`: the
+Python tab on capsulate.dev shows it byte for byte (a test in `apps/landing-page` compares them). Run it the same way,
+`python short.py`; it prints the kernel line. If it stops halfway, destroy the capsule from the dashboard, because
+nothing here destroys it on an error.
+
 ## Expected time
 
 About 1 minute end to end, most of it `pip install`. The capsule itself is alive for roughly
