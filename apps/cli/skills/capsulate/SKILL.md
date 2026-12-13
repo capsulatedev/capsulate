@@ -13,7 +13,8 @@ A capsule is a whole virtual machine (its own kernel under KVM), started from a 
 instead of the user's own machine when the work is risky, needs a desktop, or should be watched. You pay per second
 while it runs, so destroy it when you are done.
 
-Check you are signed in with `cap whoami`. If not, ask the user to run `cap login` (Capsulate is invite-only).
+Check you are signed in with `cap whoami`. If not, run `cap login --web` and give the user the link and code it prints
+(the page also creates a free account); once they have approved, run `cap login --web` again to finish.
 Add `--json` to any command for machine-readable output.
 
 ## Start, use, stop

@@ -3,7 +3,7 @@ import { withClient } from "./_shared.js";
 import { result, success, table } from "../output.js";
 
 export function registerDemos(program: Command): void {
-  const demo = program.command("demo").description("Path B — public demo links");
+  const demo = program.command("demo").description("Public demo links: anyone with the link gets their own short-lived capsule");
 
   demo
     .command("create <name>")

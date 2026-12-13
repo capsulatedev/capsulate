@@ -2,6 +2,15 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.3 (2026-12-13)
+
+- `cap init` no longer says Capsulate is invite-only (BUG-165): signed out, it says the page that opens creates a free account, with free credits once the email is confirmed. Sign-up has been open since 2026-12-11. The bundled agent skill no longer says invite-only either.
+- `cap login` (key, `--web`) ends with the next command: `cap init`, or `cap launch -t ubuntu-desktop -s 1c2g --wait` (BUG-167). The browser sign-in says its page also creates a free account.
+- With no terminal to show what it prints (a coding agent's shell shows the output only when the command ends), `cap init` and `cap login --web` no longer wait for the approval in silence (BUG-170): they print the link and code, keep them in `~/.capsulate/config.json`, and stop with what to do next. The next run waits for the same code and finishes once it is approved. A run in a terminal waits as before, and a stopped run is picked up the same way.
+- `cap screenshot` is another name for `cap shot`. `cap --help` no longer shows internal words ("Bucket-B", "Path B").
+- `cap billing balance` says the balance is in whole credits: usage is taken off each time it adds up to a full credit, so a few minutes of a small capsule may not show yet (BUG-170).
+- `cap rollback` help says that at your plan's capsule limit (as on Free) the restore always replaces the current capsule, `--keep` or not (BUG-166).
+
 ## 0.8.2 (2026-12-11)
 
 - `cap exec --timeout` and `cap run --timeout` wait for the whole timeout, up to 600 s, through the API (BUG-127, BUG-131). Before, `cap` stopped waiting after 120 s ("This operation was aborted"), and through api.capsulate.dev any call ends after about 2 minutes (HTTP 524), while the command ran on in the capsule. Past 90 s the command now runs as a background job in the capsule that `cap` waits for (through the SDK). The help says the default (30) and the maximum; a command that outlived its timeout prints that it is still running, its output so far, and the folder where the rest goes.

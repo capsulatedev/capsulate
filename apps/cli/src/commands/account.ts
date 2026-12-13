@@ -33,7 +33,13 @@ export function registerAccount(program: Command): void {
     .action((_o, command: Command) =>
       withClient(command, async (client) => {
         const b = await client.billing.balance();
-        result(b, (d: any) => `Credits: ${d.totalCredits}`);
+        // BUG-170 item 8 (third fresh user walk): after 7 minutes of 1c2g the balance still read 100. The balance is
+        // in whole credits; usage is taken off each time it adds up to a full one (billing-service metering).
+        result(
+          b,
+          (d: any) =>
+            `Credits: ${d.totalCredits}\n(whole credits: usage is taken off each time it adds up to a full credit, so a few minutes of a small capsule may not show yet)`,
+        );
       }),
     );
 

@@ -2,6 +2,10 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.3 (2026-12-13)
+
+- Ships with `@capsulate/sdk` 0.8.3: a long exec rides out a deploy's moment without a route (BUG-135). No change to the tools.
+
 ## 0.8.2 (2026-12-11)
 
 - `capsulate_exec` and `capsulate_run_code` wait for the whole `timeoutSec`, up to 600 s, through the API (BUG-127, BUG-131; they were cut at 120 s, and any call through api.capsulate.dev ends after about 2 minutes): past 90 s a Linux command runs as a background job that the tool waits for (through the SDK). They explain it in their schema, and answer `timedOut: true` when the command outlived it, with the output so far and `outputDir` for a timeout over 90 s.

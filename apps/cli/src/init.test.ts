@@ -53,6 +53,7 @@ interface Fake {
   asked: string[];
   paused: string[];
   webSignIns: number;
+  waits: boolean[];
   fs: ReturnType<typeof memFs>;
 }
 
@@ -60,6 +61,9 @@ function fake(
   opts: {
     signedIn?: boolean;
     interactive?: boolean;
+    liveOutput?: boolean;
+    /** What the browser sign-in answers when it does not wait (default: approved at once). */
+    approval?: "done" | "pending";
     answer?: boolean;
     claude?: boolean;
     files?: Record<string, string>;
@@ -73,6 +77,7 @@ function fake(
     asked: [] as string[],
     paused: [] as string[],
     webSignIns: 0,
+    waits: [] as boolean[],
     fs: memFs(opts.files ?? {}, opts.claude === false ? [] : [join(HOME, ".claude")]),
   } as Fake;
   let signedIn = opts.signedIn ?? true;
@@ -94,9 +99,12 @@ function fake(
   };
   f.deps = {
     signedInClient: async () => (signedIn ? { client, team: "Acme" } : null),
-    webSignIn: async () => {
+    webSignIn: async (wait) => {
       f.webSignIns++;
+      f.waits.push(wait);
+      if (!wait && opts.approval === "pending") return "pending";
       signedIn = true;
+      return "done";
     },
     ask: async (q) => {
       f.asked.push(q);
@@ -106,6 +114,7 @@ function fake(
       f.paused.push(m);
     },
     interactive: opts.interactive ?? true,
+    liveOutput: opts.liveOutput ?? opts.interactive ?? true,
     home: HOME,
     fs: f.fs,
     skillContent: () => "---\nname: capsulate\n---\n# Capsulate\n",
@@ -202,6 +211,33 @@ test("not signed in: opens the invite, waits for Enter, then signs in with the b
   assert.equal(f.paused.length, 1);
   assert.equal(res.signedIn, true);
   assert.equal(res.capsule, undefined);
+});
+
+test("not signed in without an invite: says the page creates a free account, never invite-only (BUG-165)", async () => {
+  const f = fake({ signedIn: false });
+  const res = await runInit({ launch: false, skill: false }, f.deps);
+  assert.equal(res.signedIn, true);
+  assert.deepEqual(f.waits, [true]);
+  assert.deepEqual(f.opened, []);
+  const said = f.lines.join("\n");
+  assert.match(said, /No account yet\? The page that opens creates a free one/);
+  assert.doesNotMatch(said, /invite-only|waitlist|Request access/i);
+});
+
+test("with no terminal showing the output, the sign-in does not wait: init stops with what to do next (BUG-170)", async () => {
+  const f = fake({ signedIn: false, interactive: false, liveOutput: false, approval: "pending" });
+  await assert.rejects(runInit({}, f.deps), /approve the code at the link above, then run `cap init` again/);
+  assert.deepEqual(f.waits, [false]);
+  assert.equal(f.launches.length, 0);
+  // The next run finds the approval and goes on to the desktop.
+  const again = fake({ signedIn: false, interactive: false, liveOutput: false, approval: "done" });
+  const res = await runInit({ skill: false }, again.deps);
+  assert.equal(res.signedIn, true);
+  assert.equal(again.launches.length, 1);
+});
+
+test("the skill's sign-in line does not say invite-only (BUG-165)", () => {
+  assert.doesNotMatch(readBundledSkill(), /invite-only|waitlist/i);
 });
 
 test("a bad invite link stops before anything else happens", async () => {

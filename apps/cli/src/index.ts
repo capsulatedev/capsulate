@@ -37,7 +37,7 @@ const program = new Command();
 
 program
   .name("cap")
-  .description("Capsulate CLI — isolated cloud sandboxes for agents & developers")
+  .description("Capsulate CLI: isolated cloud computers for AI agents and developers")
   .version(cliVersion(), "-v, --version")
   .option("--json", "Output raw JSON (for scripting)")
   .option("--api-key <key>", "API key (overrides config/env)")

@@ -2,6 +2,15 @@
 
 All four packages share a version.
 
+## 0.8.3 (2026-12-13)
+
+- `cap init` no longer says Capsulate is invite-only (BUG-165): signed out, it says the page that opens creates a free account, with free credits once the email is confirmed. The bundled agent skill no longer says invite-only either.
+- `cap login` (a key or `--web`) ends with the next command to run (BUG-167), and the browser sign-in says its page also creates a free account.
+- In a shell that shows output only when the command ends (a coding agent's), `cap init` and `cap login --web` print the link and code, keep them in `~/.capsulate/config.json` and stop with what to do next; the next run waits for the same code and finishes once it is approved (BUG-170). In a terminal they wait as before.
+- `cap screenshot` is another name for `cap shot`, `cap --help` no longer shows internal words, and `cap billing balance` says the balance is in whole credits (BUG-170).
+- `rollback()` and `cap rollback` work at your plan's capsule limit, as on Free: the restore replaces the current capsule (BUG-166). No SDK change; the CLI help says so.
+- SDK: a long exec (a `timeoutSec` over 90) rides out the brief moment a deploy of the API leaves the edge without a route, instead of giving up (BUG-135). ai-tools and the MCP server ship with it; their tools are unchanged.
+
 ## 0.8.2 (2026-12-11)
 
 - Long commands work through the API, up to their 600 s timeout (BUG-127, BUG-131): the SDK's `exec` and `run`, `cap exec --timeout` and `cap run --timeout`, and `capsulate_exec` and `capsulate_run_code` in the MCP server. Before, the client cut every request at 120 s ("This operation was aborted"), and any one call through api.capsulate.dev ends after about 2 minutes (HTTP 524), while the command ran on in the capsule. Now a command with a timeout up to 90 s runs in one call; a longer one runs as a background job in the capsule (`/tmp/capsulate-exec-<id>`, as the same user, in the same folder, with the same stdin and variables) that the client waits for in calls of at most about a minute each, then reads its output and removes the files. The answer is the same as before. A Windows program keeps the single call. A command that outlives its timeout answers `timedOut: true` with its output so far and `outputDir`, the folder where the rest goes; `cap` says it is still running and where its output is.

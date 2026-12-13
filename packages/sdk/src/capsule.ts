@@ -414,7 +414,9 @@ export class Capsule {
   /**
    * Roll back to a checkpoint: launch a fresh capsule cloned from the snapshot and return
    * its handle. By default the current (bad) capsule is destroyed. The new capsule has a
-   * new session id + IP — use the returned handle from here on.
+   * new session id + IP — use the returned handle from here on. At the team's capsule
+   * limit (every Free team runs one) the restore is let one over and the API destroys the
+   * current capsule once the new one is up, even with `destroyCurrent: false`.
    */
   async rollback(
     checkpointId: string,

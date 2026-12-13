@@ -2,6 +2,11 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.8.3 (2026-12-13)
+
+- A long exec (a `timeoutSec` over 90) no longer gives up when a deploy of the API briefly leaves the edge without a route: a wait answered with the edge's plain-text "404 page not found" is asked again like a 502, and each wait is asked up to 8 times over about 50 s (was 4 over 12 s) while the command runs on in the capsule (BUG-135). The API's own 404 for a capsule that is gone still ends the exec at once.
+- `rollback()` works at your plan's capsule limit, as on Free (BUG-166, decision 79): the API lets the restore of the running capsule through and destroys the old one once the restore is up, so you never hold two. No client change; the comment says so.
+
 ## 0.8.2 (2026-12-11)
 
 - Long commands work through the API (BUG-127, BUG-131): `exec` and `run` wait for the whole `timeoutSec` (default 30, at most 600). Through api.capsulate.dev one call ends after about 2 minutes (its edge answers HTTP 524), and 0.8.1 also cut every request at the client's own 120 s ("This operation was aborted") while the command ran on. Now a command with a `timeoutSec` up to 90 runs in one call, which the client waits for even past its `timeoutMs`; a longer one runs as a background job in the capsule (`/tmp/capsulate-exec-<id>`, as the same user, in the same folder, with the same stdin and variables), and the client waits for it in calls of at most about a minute each, then reads its output and removes the files. The answer is the same `ExecResult`. No server change is needed. A Windows program (PowerShell, a `.exe`) keeps the single call, and an edge timeout on it says so ("The API's gateway stopped waiting for this command (HTTP 524) ... The command is still running in the capsule") instead of a bare "Request failed with status 524". A request the client itself stops waiting for says so too ("No answer to POST ... within 120 s: the client stopped waiting").

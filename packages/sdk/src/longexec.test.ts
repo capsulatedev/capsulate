@@ -261,3 +261,55 @@ test("the start's first line names the command on one line, whatever it holds", 
   assert.equal(argv[2]!.split("\n")[0], "# capsulate, long command in the background: sh -c a b c");
   assert.deepEqual(argv.slice(3), ["sh", "/tmp/capsulate-exec-x", "0", "sh", "-c", "a\nb\r\nc"]);
 });
+
+// BUG-135 (0.8.2 round 2 live check, 2026-12-11): during a deploy that swapped the hub's containers, a wait got
+// Traefik's plain-text "404 page not found" and the exec gave up while the command ran on to its end.
+function scriptedHttp(steps: Step[]) {
+  const sent: Array<{ cmd: string[] }> = [];
+  const fetchImpl = (async (_u: string | URL | Request, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init!.body)));
+    const s = steps.shift();
+    if (!s) throw new Error("no more answers scripted");
+    return new Response(typeof s.body === "string" ? s.body : JSON.stringify(s.body), { status: s.status ?? 200 });
+  }) as typeof fetch;
+  return { http: new Http({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl }), sent };
+}
+const noPause = { pause: async () => undefined };
+const single = () => assert.fail("no single call");
+
+test("a wait that meets the edge's no-route 404 during a deploy is asked again", async () => {
+  const noRoute = { status: 404, body: "404 page not found\n" };
+  const { http, sent } = scriptedHttp([
+    said("capsulate-exec:started\n"),
+    noRoute,
+    noRoute,
+    noRoute,
+    noRoute,
+    { status: 502, body: "Bad Gateway" },
+    said("capsulate-exec:done:3\nstart\nend\n"),
+    said(""),
+  ]);
+  const r = await execInBackground(http, "sess-1", ["sleep", "200"], { timeoutSec: 300 }, single, noPause);
+  assert.equal(r.exitCode, 3);
+  assert.equal(r.stdout, "start\nend\n");
+  assert.equal(sent.length, 8);
+});
+
+test("the API's own 404 (the capsule is gone) is not asked again", async () => {
+  const { http, sent } = scriptedHttp([said("capsulate-exec:started\n"), { status: 404, body: "Session not found\n" }]);
+  await assert.rejects(
+    execInBackground(http, "sess-1", ["sleep", "200"], { timeoutSec: 300 }, single, noPause),
+    (e: unknown) => e instanceof CapsulateError && e.status === 404 && /Lost contact .*\(Session not found\)\. It goes on running/.test(e.message),
+  );
+  assert.equal(sent.length, 2);
+});
+
+test("a wait that keeps failing gives up after 8 asks and says where the output is", async () => {
+  const noRoute = { status: 404, body: "404 page not found" };
+  const { http, sent } = scriptedHttp([said("capsulate-exec:started\n"), ...Array.from({ length: 8 }, () => noRoute)]);
+  await assert.rejects(
+    execInBackground(http, "sess-1", ["sleep", "200"], { timeoutSec: 300 }, single, noPause),
+    /Lost contact with the capsule while the command runs in the background \(404 page not found\)\. It goes on running there, with its output in \/tmp\/capsulate-exec-\w+\/out/,
+  );
+  assert.equal(sent.length, 9);
+});

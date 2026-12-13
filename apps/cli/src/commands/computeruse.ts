@@ -35,6 +35,7 @@ function emitShot(
 export function registerComputerUse(program: Command): void {
   program
     .command("shot <id>")
+    .alias("screenshot")
     .description("Capture a desktop screenshot (computer-use)")
     .option("-o, --out <file>", "Save the image to a file instead of printing base64")
     .option("--format <format>", "png (default) | jpeg (smaller)")
@@ -417,9 +418,9 @@ export function registerComputerUse(program: Command): void {
 
   program
     .command("rollback <id> <checkpointId>")
-    .description("Restore a checkpoint into a fresh capsule (the current capsule is destroyed unless --keep)")
+    .description("Restore a checkpoint into a fresh capsule (the current capsule is destroyed unless --keep; at your plan's capsule limit, as on Free, the restore always replaces it)")
     .option("-s, --size <size>", "Size of the restored capsule (default: same as the current one)")
-    .option("--keep", "Keep the current capsule running instead of destroying it")
+    .option("--keep", "Keep the current capsule running instead of destroying it (not at your plan's capsule limit)")
     .option("-w, --wait", "Wait until the restored capsule is ACTIVE")
     .action((id: string, checkpointId: string, _o, command: Command) =>
       withClient(command, async (client) => {

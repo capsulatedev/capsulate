@@ -43,7 +43,7 @@ export async function runStory(cap: Capsulate, hooks: Hooks, opts: StoryOptions 
   const t0 = Date.now();
   let box = await cap.capsules.launch({
     template: "ubuntu-desktop",
-    size: "2c4g",
+    size: "1c2g",
   });
   const firstId = box.id;
   log(`launched ${box.id} in ${Date.now() - t0} ms`);

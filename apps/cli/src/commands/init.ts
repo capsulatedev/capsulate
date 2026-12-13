@@ -1,7 +1,8 @@
 // FEAT-42: `cap init` (or `npx @capsulate/cli@latest init`), from nothing to a Linux desktop a person is watching,
 // in one command and under two minutes:
-//   1. sign in: a stored credential that works is kept; otherwise the browser sign-in of `cap login --web`
-//      (Capsulate is invite-only: --invite <link> opens the invite first so the account exists);
+//   1. sign in: a stored credential that works is kept; otherwise the browser sign-in of `cap login --web`, whose
+//      page also creates a free account (--invite <link> opens an invite first, for a person who has one);
+//      with no terminal (a coding agent's shell) it prints the link and code and stops, and the next run finishes;
 //   2. offer the Capsulate skill to the coding agents on this machine (agentSkill.ts), only after a yes;
 //   3. launch a Linux desktop (2c4g, or 1c2g when the account is on the free tier);
 //   4. print a watch-only link to its screen and open it in the browser.
@@ -16,7 +17,7 @@ import { resolveClient } from "../client.js";
 import { apiHost } from "../auth.js";
 import { openUrl, safeWebUrl } from "../browser.js";
 import { gopts } from "./_shared.js";
-import { webLogin } from "./auth.js";
+import { webLogin, pendingMessage } from "./auth.js";
 import { setJsonMode, isJsonMode, out, fail } from "../output.js";
 import {
   readBundledSkill,
@@ -60,13 +61,18 @@ export interface InitOptions {
 export interface InitDeps {
   /** A client from the stored credential, or null when there is none or the API rejects it. */
   signedInClient(): Promise<{ client: InitClient; team?: string } | null>;
-  /** The browser sign-in; afterwards signedInClient() finds the new key. */
-  webSignIn(): Promise<void>;
+  /**
+   * The browser sign-in; afterwards signedInClient() finds the new key. With wait false it does not wait for the
+   * approval: "pending" means the link and code were printed and kept for the next run.
+   */
+  webSignIn(wait: boolean): Promise<"done" | "pending">;
   /** Ask a yes/no question; only called when interactive. */
   ask(question: string, defaultYes: boolean): Promise<boolean>;
   /** Wait for Enter; only called when interactive. */
   pause(message: string): Promise<void>;
   interactive: boolean;
+  /** Whether what init prints is seen as it is printed (stderr is a terminal); false in a coding agent's shell. */
+  liveOutput: boolean;
   home: string;
   fs: SkillFs;
   skillContent(): string;
@@ -123,15 +129,17 @@ export async function runInit(o: InitOptions, d: InitDeps): Promise<InitResult> 
   if (session) {
     d.say(`     Already signed in${session.team ? ` (team ${session.team})` : ""}.`);
   } else {
-    d.say("     Capsulate is invite-only: the account comes from an invite link. No invite yet? Request access at https://capsulate.dev/#waitlist.");
-    if (o.invite) {
+    if (!o.invite) {
+      // BUG-165: sign-up is open to everyone since 2026-12-11 (P-029); this line said "invite-only" until 0.8.2.
+      d.say("     No account yet? The page that opens creates a free one, with free credits once you confirm your email.");
+    } else {
       const url = inviteUrl(o.invite);
       if (!url) throw new Error("--invite takes the invite link you received, like https://app.capsulate.dev/i/<code>.");
       d.say(`     Opening your invite: ${url}`);
       if (!d.open(url)) d.say("     (could not open a browser; open the link above)");
       if (d.interactive) await d.pause("     Create your account there, then press Enter here to sign in.");
     }
-    await d.webSignIn();
+    if ((await d.webSignIn(d.liveOutput)) === "pending") throw new Error(pendingMessage("cap init"));
     session = await d.signedInClient();
     if (!session) throw new Error(
         "The sign-in finished but the API does not accept the key in use. Run `cap whoami` to see why (a CAPSULATE_API_KEY in the environment wins over the stored key).",
@@ -263,7 +271,7 @@ export function registerInit(program: Command): void {
               return null;
             }
           },
-          webSignIn: () => webLogin(baseUrl, loadConfig()),
+          webSignIn: (wait) => webLogin(baseUrl, loadConfig(), { wait, next: false }),
           ask,
           pause: async (m) => {
             const rl = createInterface({ input: process.stdin, output: process.stderr });
@@ -274,6 +282,7 @@ export function registerInit(program: Command): void {
             }
           },
           interactive,
+          liveOutput: Boolean(process.stderr.isTTY),
           home: homedir(),
           fs: realSkillFs,
           skillContent: readBundledSkill,

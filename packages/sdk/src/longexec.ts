@@ -112,9 +112,20 @@ export function readAnswer(r: Pick<ExecResult, "stdout" | "stderr">): Answer {
   return { state: m[1] as State, stdout: rest, stderr: r.stderr ?? "" };
 }
 
-/** Errors worth asking again for: the network, a gateway, or the API's 502 when the node did not answer. */
+/** The edge's own "no route" answer: Traefik's plain-text 404 while a deploy swaps the hub's containers (BUG-135). The
+ *  API's 404 for a capsule that is gone reads differently, and is not asked again. */
+const edgeNoRoute = (e: CapsulateError) => e.status === 404 && typeof e.body === "string" && /^404 page not found\s*$/.test(e.body);
+
+/** Errors worth asking again for: the network, a gateway, the API's 502 when the node did not answer, or the edge with
+ *  no route to the API for a moment. A wait is safe to repeat. */
 const transient = (e: unknown) =>
-  e instanceof CapsulateError && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504 || (e.status >= 520 && e.status <= 524));
+  e instanceof CapsulateError &&
+  (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504 || (e.status >= 520 && e.status <= 524) || edgeNoRoute(e));
+
+/** How many times one wait is asked, and the pause before each new ask: about 50 s in all, enough for a deploy's
+ *  container swap. The command runs on in the capsule meanwhile. */
+const POLL_ATTEMPTS = 8;
+const retryPauseMs = (attempt: number) => Math.min(2000 * attempt, 10_000);
 
 /** How execInBackground waits; tests shorten it. */
 export interface BackgroundTuning {
@@ -180,8 +191,8 @@ export async function execInBackground(
       try {
         return readAnswer(await post(pollArgv(dir, waitSec, final), { timeoutSec: waitSec + 15 }));
       } catch (e) {
-        if (!transient(e) || attempt >= 4 || Date.now() > deadline + 120_000) throw lostContact(e);
-        await pause(2000 * attempt);
+        if (!transient(e) || attempt >= POLL_ATTEMPTS || Date.now() > deadline + 120_000) throw lostContact(e);
+        await pause(retryPauseMs(attempt));
       }
     }
   }

@@ -17,7 +17,7 @@ export function registerCatalog(program: Command): void {
 
   program
     .command("bundles")
-    .description("List Bucket-B marketplace bundles with availability")
+    .description("List software bundles (ready-made app sets to launch from) and whether each is available")
     .action((_o, command: Command) =>
       withClient(command, async (client) => {
         const list = await client.bundles.list();

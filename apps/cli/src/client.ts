@@ -15,7 +15,7 @@ export interface GlobalOpts {
   showSecrets?: boolean;
 }
 
-const VERSION = "0.8.2";
+const VERSION = "0.8.3";
 
 export interface Resolved {
   client: Capsulate;

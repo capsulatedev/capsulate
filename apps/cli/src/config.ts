@@ -16,6 +16,21 @@ export interface CliConfig {
   lastUpdateCheck?: number; // epoch ms
   cachedMinClient?: string;
   cachedLatestClient?: string;
+  // BUG-170 (6): a browser sign-in that was started and not approved yet, so the next `cap init` or
+  // `cap login --web` waits for the same code instead of printing a new one. Dropped once it is
+  // approved or expired.
+  pendingLogin?: PendingLogin;
+}
+
+export interface PendingLogin {
+  baseUrl: string;
+  deviceCode: string;
+  userCode: string;
+  verificationUrl: string;
+  /** epoch ms */
+  expiresAt: number;
+  /** seconds between polls */
+  interval: number;
 }
 
 export const DEFAULT_BASE_URL = "https://api.capsulate.dev";

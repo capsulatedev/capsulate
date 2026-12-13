@@ -89,20 +89,22 @@ the restore boots a fresh desktop from the checkpoint, which takes longer than a
 
 ## Expected cost
 
-Two capsules, because the restore creates the second one. Size `2c4g` (Standard) is 16 credits
-an hour. Budget 2 minutes for the first and 2 for the restored one:
+Two capsules, because the restore creates the second one. Size `1c2g` (Micro, a size every plan
+runs, the free one included) is 8 credits an hour. Budget 2 minutes for the first and 2 for the
+restored one:
 
 ```
-16 credits/hour x 2 minutes (first)     = about 0.53 credits
-16 credits/hour x 2 minutes (restored)  = about 0.53 credits
-                                 total  = about 1.07 credits = about 0.011 USD
+8 credits/hour x 2 minutes (first)      = about 0.27 credits
+8 credits/hour x 2 minutes (restored)   = about 0.27 credits
+                                 total  = about 0.53 credits = about 0.005 USD
 ```
 
 The checkpoint is storage while it is held, and the program deletes it at the end. Clicks,
 typing, screenshots, the link and the narration are free.
 
-A free team runs one capsule at a time, and the restore starts the second capsule before it
-destroys the first, so on a free team the restore answers `403` with code `policy_denied`.
+A free team runs one capsule at a time. The restore starts the second capsule before the first
+is destroyed, so the API lets a restore of the capsule you are running go one over the limit and
+destroys the old capsule once the restored one is up: a free team never holds two.
 
 ## What to change first
 
