@@ -1,0 +1,156 @@
+# OPS-65: release the doorway packages through npm trusted publishing (GitHub OIDC, no npm token).
+#
+# Source of truth: tools/doorway-release/release.yml in the private monorepo. Each re-sync copies it to
+# .github/workflows/release.yml of capsulatedev/capsulate, and tools/doorway-release/release-check.mjs
+# to .github/scripts/release-check.mjs (docs/DOORWAY_PUBLIC.md). Edit it there, not here.
+#
+# A tag vX.Y.Z on a commit of main starts it, and nothing else does: no pull request, no manual run,
+# no cache, no secret.
+#   verify   builds, typechecks, tests and packs the tagged commit without any credential, and records
+#            the integrity of the four tarballs.
+#   publish  runs in the environment "release", which holds it until the founder approves the run (he
+#            is its only reviewer, and only v* tags may deploy to it). Only this job can ask GitHub for
+#            an OIDC token, and npm trusts @capsulate/sdk, ai-tools, cli and mcp to exactly this
+#            repository, this file name and this environment. It rebuilds, refuses tarballs that differ
+#            from the tested ones, publishes each package not yet on npm (SDK first, with provenance; a
+#            re-run skips what is there), checks the registry serves the tested tarballs with provenance
+#            and the CLI's and MCP server's commands, then publishes apps/mcp/server.json to the MCP
+#            registry with the same OIDC login (releases only: that registry has no dist-tags, so a
+#            prerelease such as 0.9.0-rc.1 goes to npm's "next" tag and not there).
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # npm 11.5.1 or later is needed for trusted publishing; one pinned version packs in both jobs.
+  NPM_VERSION: 11.21.3
+
+jobs:
+  verify:
+    name: Verify the tagged commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      dist_tag: ${{ steps.check.outputs.dist_tag }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Pin npm
+        run: npm install -g "npm@${NPM_VERSION}" --ignore-scripts
+      - name: The tag is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME is not a commit of main"
+            exit 1
+          fi
+      - name: No workflow here runs on a fork's or another run's trigger; only this one mints OIDC tokens
+        run: node .github/scripts/release-check.mjs workflows
+      - name: One version in the four packages and server.json, equal to the tag
+        id: check
+        run: node .github/scripts/release-check.mjs verify --tag "$GITHUB_REF_NAME"
+      - name: Install
+        run: npm ci --ignore-scripts
+      - name: Build the SDK first (the others typecheck against its types)
+        run: npm run build:sdk
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Test (SDK, MCP stdio, GitHub Action; offline)
+        run: npm test
+      - name: The CLI answers the release version
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: test "$(node apps/cli/dist/index.js --version)" = "$VERSION"
+      - name: Pack (the publish job must reproduce these tarballs byte for byte)
+        id: pack
+        run: node .github/scripts/release-check.mjs pack
+
+  publish:
+    name: Publish to npm and the MCP registry (after the founder approves)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: release
+      url: https://www.npmjs.com/package/@capsulate/cli/v/${{ needs.verify.outputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DIST_TAG: ${{ needs.verify.outputs.dist_tag }}
+      EXPECT_INTEGRITY: ${{ needs.verify.outputs.integrity }}
+      MCP_PUBLISHER_VERSION: v1.8.27
+      MCP_PUBLISHER_SHA256: a3cf5c66cc4c3fedaff7734482a6b3d043c8a420c5fa2726768e5c6d71fdd48b
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No registry-url: setup-node would write an .npmrc that reads NODE_AUTH_TOKEN. npm asks GitHub
+      # for the OIDC token itself and exchanges it for a short-lived publish token per package.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Pin npm
+        run: npm install -g "npm@${NPM_VERSION}" --ignore-scripts
+      - name: Install
+        run: npm ci --ignore-scripts
+      - name: Build
+        run: |
+          npm run build:sdk
+          npm run build
+      - name: The tarballs equal the ones the verify job tested
+        run: node .github/scripts/release-check.mjs pack --expect "$EXPECT_INTEGRITY"
+      - name: Publish to npm (trusted publishing with provenance; SDK first; skips versions already there)
+        run: node .github/scripts/release-check.mjs publish --tag "$DIST_TAG"
+      - name: The registry serves those tarballs with provenance, the dist-tag and the commands
+        run: node .github/scripts/release-check.mjs confirm --expect "$EXPECT_INTEGRITY" --tag "$DIST_TAG"
+      - name: Does the MCP registry need this version? (not listed yet, and not a prerelease)
+        id: mcp
+        run: node .github/scripts/release-check.mjs mcp-registry
+      - name: Install cosign
+        if: steps.mcp.outputs.publish == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Download mcp-publisher (pinned SHA-256, signed by the registry's release workflow)
+        if: steps.mcp.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" "$base/$archive"
+          curl -fsSL -o "$RUNNER_TEMP/$archive.sigstore.json" "$base/$archive.sigstore.json"
+          echo "${MCP_PUBLISHER_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          cosign verify-blob \
+            --bundle "$RUNNER_TEMP/$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$RUNNER_TEMP/$archive"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" mcp-publisher
+      - name: Publish apps/mcp/server.json to the MCP registry (GitHub OIDC, namespace io.github.capsulatedev)
+        if: steps.mcp.outputs.publish == 'true'
+        working-directory: apps/mcp
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish
