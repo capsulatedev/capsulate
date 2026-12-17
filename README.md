@@ -2,7 +2,7 @@
 
 Real computers for AI agents. A capsule is a full KVM virtual machine, Linux headless, Linux desktop, or Windows Server desktop for invited testers, taken from a warm pool in about two seconds. Your agent gets exec, files, screenshots, the OS accessibility tree (AT-SPI on Linux, UIAutomation on Windows), checkpoint and rollback of the whole machine, and session replay.
 
-This repository is the doorway: everything a developer installs to talk to Capsulate. It is MIT licensed. The engine (the control plane and the node agent) runs on our metal in Helsinki and is not in this repository.
+This repository is the doorway: everything a developer installs to talk to Capsulate. It is MIT licensed. The engine (the control plane and the node agent) runs on our own servers in Helsinki and Falkenstein and is not in this repository.
 
 | Package | What it is | Install |
 |---|---|---|
@@ -11,6 +11,10 @@ This repository is the doorway: everything a developer installs to talk to Capsu
 | [`@capsulate/mcp`](apps/mcp) | MCP server for Claude Desktop, Cursor and any MCP client | `npx -y @capsulate/mcp` |
 | [`@capsulate/ai-tools`](packages/ai-tools) | Tool packs for the Vercel AI SDK and LangChain | `npm i @capsulate/ai-tools` |
 | [`run-action`](integrations/github-action) | GitHub Action: run a step inside a capsule | `uses: capsulatedev/run-action@v1` |
+
+The MCP server is listed on Glama, where you can browse its tools and see its quality score:
+
+[![capsulatedev/capsulate MCP server](https://glama.ai/mcp/servers/capsulatedev/capsulate/badges/score.svg)](https://glama.ai/mcp/servers/capsulatedev/capsulate)
 
 ## Quickstart
 
@@ -49,7 +53,7 @@ More in [`examples/`](examples) and at [docs.capsulate.dev](https://docs.capsula
 
 ## Sizes and pricing
 
-Machines are metered per second. The beta is free; the published rates are on the [pricing page](https://docs.capsulate.dev/pricing). Limits and known issues are listed honestly at [docs.capsulate.dev/limits](https://docs.capsulate.dev/limits): one compute node in Helsinki today, about ten to fifteen capsules active at the same time, Windows for invited testers only.
+Machines are metered per second. The beta is free; the published rates are on the [pricing page](https://docs.capsulate.dev/pricing). Limits and known issues are listed honestly at [docs.capsulate.dev/limits](https://docs.capsulate.dev/limits): two compute nodes today (Helsinki and Falkenstein) with capacity limited on purpose and raised for real projects on request, and Windows for invited testers only.
 
 ## Developing
 
