@@ -44,6 +44,10 @@ function localCapsule() {
         clearTimeout(limit);
         resolve({ stdout, stderr, exitCode: code ?? -1, timedOut: false });
       });
+      // A command that never reads its stdin (the job's start script puts the job in the background and
+      // exits at once) can close the pipe before this write lands; the EPIPE that follows is not what any
+      // test here checks, and a real capsule answers the exec the same way.
+      p.stdin.on("error", () => {});
       p.stdin.end(body.stdin ?? "");
     });
     calls.push({ ...body, ms: Date.now() - t0 });

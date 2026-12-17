@@ -4,8 +4,9 @@
 
 import type { Http } from "./http.js";
 import { CapsulateError } from "./errors.js";
-import { encodeBase64, decodeBase64 } from "./internal.js";
+import { encodeBase64, decodeBase64, bytesToBase64, base64ToBytes } from "./internal.js";
 import { runsInBackground, execInBackground } from "./longexec.js";
+import { postUntilCreated, type LaunchRetryOptions } from "./launch.js";
 import type {
   ExecResult,
   ExecOptions,
@@ -17,6 +18,15 @@ import type {
   ScreenshotAfterOptions,
   MouseButton,
   StrokeOptions,
+  PenOptions,
+  PenResult,
+  KeyOptions,
+  TouchOptions,
+  TouchResult,
+  AudioCaptureOptions,
+  AudioCaptureResult,
+  PlayToMicOptions,
+  PlayToMicResult,
   Care,
   UITreeResult,
   ElementSelector,
@@ -41,9 +51,15 @@ import type {
   ScreenInfoResult,
   TraceResult,
   RunResult,
+  RunChanges,
+  UndoResult,
   ControlStatus,
   ControlWaitResult,
   HandbackResult,
+  HandoffStatus,
+  HandoffOptions,
+  AskStatus,
+  AskOptions,
   ConsoleLink,
   Pace,
 } from "./types.js";
@@ -296,6 +312,20 @@ export async function stroke(
   });
 }
 
+/**
+ * A pen stroke (FEAT-76): the capsule's tablet pen with pressure, tilt, hover, the eraser and barrel buttons, for
+ * drawing and handwriting apps (Krita, GIMP, Inkscape, Xournal++). A screen without a pen answers 409 pen_unavailable
+ * with the reason; screen info's `pen` says what it honours.
+ */
+export async function pen(http: Http, sessionId: string, opts: PenOptions): Promise<PenResult> {
+  const { screenshot, screenshotDelayMs, ...body } = opts;
+  return http.post<PenResult>(`/sessions/${enc(sessionId)}/pen`, {
+    sessionId,
+    ...body,
+    ...shotFields({ screenshot, screenshotDelayMs }),
+  });
+}
+
 export async function typeText(
   http: Http,
   sessionId: string,
@@ -314,9 +344,60 @@ export async function sendKeys(
   http: Http,
   sessionId: string,
   keys: string[],
-  opts: ScreenshotAfterOptions = {},
+  opts: KeyOptions = {},
 ): Promise<InputResult> {
-  return http.post<InputResult>(`/sessions/${enc(sessionId)}/key`, { sessionId, keys, ...shotFields(opts) });
+  const { holdMs, ...shot } = opts;
+  return http.post<InputResult>(`/sessions/${enc(sessionId)}/key`, {
+    sessionId,
+    keys,
+    ...(holdMs ? { holdMs } : {}),
+    ...shotFields(shot),
+  });
+}
+
+/**
+ * A touch (FEAT-90): a gesture (tap, double_tap, long_press, swipe, pinch, rotate) or the fingers themselves, up to
+ * 10 at once, on the capsule's touch screen. A screen without one answers 409 touch_unavailable with the reason;
+ * screen info's `touch` says whether there is one.
+ */
+export async function touch(http: Http, sessionId: string, opts: TouchOptions): Promise<TouchResult> {
+  const { screenshot, screenshotDelayMs, ...body } = opts;
+  return http.post<TouchResult>(`/sessions/${enc(sessionId)}/touch`, {
+    sessionId,
+    ...body,
+    ...shotFields({ screenshot, screenshotDelayMs }),
+  });
+}
+
+/**
+ * Record what the capsule's speaker plays (FEAT-88): the next seconds, or the last ones it kept. The answer carries a
+ * mono 16-bit WAV (`audio` in base64, `bytes` decoded) and its loudness, so `silent` tells whether anything played. A
+ * capsule without sound, or a deployment that has not switched sound on, answers 409 sound_unavailable with the reason;
+ * screen info's `audio` says whether there is sound.
+ */
+export async function captureAudio(http: Http, sessionId: string, opts: AudioCaptureOptions): Promise<AudioCaptureResult> {
+  const res = await http.post<AudioCaptureResult>(`/sessions/${enc(sessionId)}/audio/capture`, { sessionId, ...opts });
+  if (res && typeof res.audio === "string") res.bytes = base64ToBytes(res.audio);
+  return res;
+}
+
+/**
+ * Play a sound file into the capsule's microphone (FEAT-88): WAV, MP3, Ogg, Opus, FLAC or anything ffmpeg reads, at
+ * most 1.5 MB and 60 seconds. Applications that record from the microphone hear it; a new one stops the one before.
+ * `audio` is the file's bytes or base64.
+ */
+export async function playToMic(
+  http: Http,
+  sessionId: string,
+  audio: Uint8Array | ArrayBuffer | string,
+  opts: PlayToMicOptions = {},
+): Promise<PlayToMicResult> {
+  const b64 = typeof audio === "string" ? audio : bytesToBase64(audio instanceof Uint8Array ? audio : new Uint8Array(audio));
+  return http.post<PlayToMicResult>(`/sessions/${enc(sessionId)}/audio/play_to_mic`, {
+    sessionId,
+    audio: b64,
+    ...(opts.wait === false ? { wait: false } : {}),
+  });
 }
 
 // ---- deep computer-use (Phase CU): structured introspection + rich primitives ----
@@ -477,6 +558,16 @@ export async function getResult(http: Http, sessionId: string): Promise<RunResul
   return http.get<RunResult>(`/sessions/${enc(sessionId)}/result`);
 }
 
+/** The run's receipt (FEAT-85): read now while the capsule runs, the kept one after it ended. */
+export async function getChanges(http: Http, sessionId: string): Promise<RunChanges> {
+  return http.get<RunChanges>(`/sessions/${enc(sessionId)}/changes`);
+}
+
+/** Undo a run (FEAT-85): a fresh copy of its starting point replaces the capsule. Asks again while it is created. */
+export async function undoRun(http: Http, sessionId: string, opts: LaunchRetryOptions = {}): Promise<UndoResult> {
+  return postUntilCreated<UndoResult>(http, `/sessions/${enc(sessionId)}/undo`, {}, opts, "undo");
+}
+
 // ---- live computer use (Phase LCU): who drives the shared screen, handoff, narration ----
 
 /** The current "who is driving" state of a desktop capsule's shared screen. */
@@ -520,9 +611,24 @@ export async function setCare(http: Http, sessionId: string, care: Care): Promis
   return http.post<ControlStatus>(`/sessions/${enc(sessionId)}/control/care`, { care });
 }
 
-/** Hand the screen to a person with a note saying what you need ("Please sign in, then hand it back"). */
-export async function handoff(http: Http, sessionId: string, note: string): Promise<ControlStatus> {
-  return http.post<ControlStatus>(`/sessions/${enc(sessionId)}/control/handoff`, { note });
+/**
+ * Hand the screen to a person with a note saying what you need ("Please sign in, then hand it back"). The capsule's
+ * owner is mailed the note and a one-tap link to the screen unless `notify` is false (FEAT-91).
+ */
+export async function handoff(http: Http, sessionId: string, note: string, opts: { notify?: boolean } = {}): Promise<HandoffStatus> {
+  const body: Record<string, unknown> = { note };
+  if (opts.notify !== undefined) body.notify = opts.notify;
+  return http.post<HandoffStatus>(`/sessions/${enc(sessionId)}/control/handoff`, body);
+}
+
+/** Hand over, tell the caller the link, then wait for the hand back unless `wait` is false (Capsule and Capsules). */
+export async function handoffAndWait(http: Http, sessionId: string, note: string, opts: HandoffOptions = {}): Promise<HandbackResult> {
+  const h = await handoff(http, sessionId, note, { notify: opts.notify });
+  opts.onHandoff?.(h);
+  const { link, linkExpiresAt, emailed } = h;
+  const from = { ...(link ? { link, linkExpiresAt } : {}), emailed };
+  if (opts.wait === false) return { handedBack: false, control: h, ...from };
+  return { ...(await waitForHandback(http, sessionId, opts)), ...from };
 }
 
 /** One long-poll (max 25 s): returns when the control version moves past `version`, or on timeout. */
@@ -553,6 +659,66 @@ export async function waitForHandback(
     st = r.control;
   }
   return { handedBack: true, control: st, note: st.note || undefined };
+}
+
+// ---- FEAT-91: ask the person a question with fixed answers, on any capsule ----
+
+/** Ask the capsule's person a question with two to six fixed answers. The owner is mailed a one-tap answer link. */
+export async function ask(
+  http: Http,
+  sessionId: string,
+  question: string,
+  options: string[],
+  opts: { ttlSec?: number; notify?: boolean } = {},
+): Promise<AskStatus> {
+  const body: Record<string, unknown> = { question, options };
+  if (opts.ttlSec !== undefined) body.ttlSec = opts.ttlSec;
+  if (opts.notify !== undefined) body.notify = opts.notify;
+  return http.post<AskStatus>(`/sessions/${enc(sessionId)}/ask`, body);
+}
+
+export async function getAsk(http: Http, sessionId: string, askId: string): Promise<AskStatus> {
+  return http.get<AskStatus>(`/sessions/${enc(sessionId)}/ask/${enc(askId)}`);
+}
+
+/** Wait until the ask is answered, cancelled or expired, up to `timeoutMs` (default 10 min); it may come back open. */
+export async function waitForAnswer(
+  http: Http,
+  sessionId: string,
+  askId: string,
+  opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<AskStatus> {
+  const deadline = Date.now() + (opts.timeoutMs ?? 10 * 60_000);
+  let st = await getAsk(http, sessionId, askId);
+  while (st.status === "open") {
+    const left = deadline - Date.now();
+    if (left <= 0 || opts.signal?.aborted) return st;
+    const timeout = Math.max(1, Math.min(25, Math.ceil(left / 1000)));
+    const r = await http.get<{ changed: boolean; ask: AskStatus }>(`/sessions/${enc(sessionId)}/ask/${enc(askId)}/wait`, {
+      query: { timeout },
+      signal: opts.signal,
+    });
+    st = r.ask;
+  }
+  return st;
+}
+
+/** Answer an ask as the owner (one of its options). */
+export async function answerAsk(http: Http, sessionId: string, askId: string, answer: string): Promise<AskStatus> {
+  return http.post<AskStatus>(`/sessions/${enc(sessionId)}/ask/${enc(askId)}/answer`, { answer });
+}
+
+export async function cancelAsk(http: Http, sessionId: string, askId: string): Promise<AskStatus> {
+  return http.post<AskStatus>(`/sessions/${enc(sessionId)}/ask/${enc(askId)}/cancel`, {});
+}
+
+/** Ask, tell the caller the link, then wait for the answer unless `wait` is false (Capsule and Capsules). */
+export async function askAndWait(http: Http, sessionId: string, question: string, options: string[], opts: AskOptions = {}): Promise<AskStatus> {
+  const a = await ask(http, sessionId, question, options, { ttlSec: opts.ttlSec, notify: opts.notify });
+  opts.onAsk?.(a);
+  if (opts.wait === false) return a;
+  const { link, emailed } = a;
+  return { ...(await waitForAnswer(http, sessionId, a.askId, opts)), ...(link ? { link } : {}), emailed };
 }
 
 /** One line of narration, shown live on every console watching the capsule. */

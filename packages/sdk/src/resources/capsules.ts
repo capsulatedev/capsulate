@@ -25,6 +25,15 @@ import type {
   ScreenshotAfterOptions,
   MouseButton,
   StrokeOptions,
+  PenOptions,
+  PenResult,
+  KeyOptions,
+  TouchOptions,
+  TouchResult,
+  AudioCaptureOptions,
+  AudioCaptureResult,
+  PlayToMicOptions,
+  PlayToMicResult,
   Care,
   UITreeResult,
   ElementSelector,
@@ -53,8 +62,12 @@ import type {
   ControlStatus,
   ControlWaitResult,
   HandbackResult,
+  HandoffOptions,
+  AskStatus,
+  AskOptions,
   ConsoleLink,
   Pace,
+  RunChanges,
 } from "../types.js";
 
 const enc = encodeURIComponent;
@@ -97,6 +110,13 @@ export class Capsules {
     if (opts.onDestroy) body.onDestroy = opts.onDestroy;
     // false is the off switch for the server's recording default (FEAT-43), so it is sent too; left out, the default applies.
     if (opts.record !== undefined) body.record = !!opts.record;
+    if (opts.recordFps !== undefined) body.recordFps = opts.recordFps;
+    // The same for the receipt (FEAT-85): false takes none where the server would take one.
+    if (opts.receipt !== undefined) body.receipt = !!opts.receipt;
+    // FEAT-87: the computer's language.
+    if (opts.timezone) body.timezone = opts.timezone;
+    if (opts.locale) body.locale = opts.locale;
+    if (opts.keyboard) body.keyboard = opts.keyboard;
     if (opts.ephemeralPublicKey) body.ephemeralPublicKey = opts.ephemeralPublicKey;
     // An empty list is a policy too (no network), so only a missing one is left out.
     if (opts.egress) body.egress = { allow: [...(opts.egress.allow ?? [])] };
@@ -227,11 +247,28 @@ export class Capsules {
   ): Promise<InputResult> {
     return I.drag(this.ctx.http, sessionId, x1, y1, x2, y2, button, opts);
   }
+  /** A pen stroke with pressure, tilt, hover, the eraser and barrel buttons (FEAT-76); see PenOptions. */
+  pen(sessionId: string, opts: PenOptions): Promise<PenResult> {
+    return I.pen(this.ctx.http, sessionId, opts);
+  }
   type(sessionId: string, text: string, opts?: ScreenshotAfterOptions): Promise<InputResult> {
     return I.typeText(this.ctx.http, sessionId, text, opts);
   }
-  key(sessionId: string, keys: string[], opts?: ScreenshotAfterOptions): Promise<InputResult> {
+  /** Press keys or chords; `holdMs` holds each one down that long (FEAT-90, Linux and Windows desktops). */
+  key(sessionId: string, keys: string[], opts?: KeyOptions): Promise<InputResult> {
     return I.sendKeys(this.ctx.http, sessionId, keys, opts);
+  }
+  /** A touch: tap, double tap, long press, swipe, pinch or rotate, or the fingers themselves (FEAT-90); see TouchOptions. */
+  touch(sessionId: string, opts: TouchOptions): Promise<TouchResult> {
+    return I.touch(this.ctx.http, sessionId, opts);
+  }
+  /** Record what the capsule's speaker plays next, or played last (FEAT-88): a WAV and its loudness. */
+  captureAudio(sessionId: string, opts: AudioCaptureOptions): Promise<AudioCaptureResult> {
+    return I.captureAudio(this.ctx.http, sessionId, opts);
+  }
+  /** Play a sound file (bytes or base64) into the capsule's microphone (FEAT-88). */
+  playToMic(sessionId: string, audio: Uint8Array | ArrayBuffer | string, opts?: PlayToMicOptions): Promise<PlayToMicResult> {
+    return I.playToMic(this.ctx.http, sessionId, audio, opts);
   }
 
   // ── deep computer-use (Phase CU) ──
@@ -315,6 +352,23 @@ export class Capsules {
   result(sessionId: string): Promise<RunResult> {
     return I.getResult(this.ctx.http, sessionId);
   }
+  /**
+   * What the run changed on the computer: files, settings and packages since it began (a launch with `receipt`).
+   * Live while the capsule runs; the receipt kept when it ended afterwards.
+   */
+  changes(sessionId: string): Promise<RunChanges> {
+    return I.getChanges(this.ctx.http, sessionId);
+  }
+  /**
+   * Undo a run: a fresh capsule from the same starting point (template or snapshot) and settings replaces this one,
+   * which is destroyed in the background with its recording and receipt kept. Returns the fresh capsule's handle; use
+   * it from here on. It cannot take back what the run did outside the computer. Not for persistent computers or
+   * capsules with volumes.
+   */
+  async undo(sessionId: string, opts: { idempotencyKey?: string; createTimeoutMs?: number } = {}): Promise<Capsule> {
+    const r = await I.undoRun(this.ctx.http, sessionId, opts);
+    return new Capsule(this.ctx, { ...r.capsule, sessionId: r.sessionId, resultUrl: r.resultUrl });
+  }
 
   // ── live computer use (Phase LCU): the shared screen, handoff, narration, console links ──
 
@@ -344,20 +398,35 @@ export class Capsules {
   }
   /**
    * Hand the screen to a person with a note, and by default wait (up to `timeoutMs`, 10 min) until they
-   * hand it back. Their note comes back in `note`.
+   * hand it back. Their note comes back in `note`. The capsule's owner is mailed the note and a one-tap link to the
+   * screen (`notify: false` skips it); `onHandoff` gets the link before the wait.
    */
-  async handoff(
-    sessionId: string,
-    note: string,
-    opts: { wait?: boolean; timeoutMs?: number; signal?: AbortSignal } = {},
-  ): Promise<HandbackResult> {
-    const st = await I.handoff(this.ctx.http, sessionId, note);
-    if (opts.wait === false) return { handedBack: false, control: st };
-    return I.waitForHandback(this.ctx.http, sessionId, opts);
+  handoff(sessionId: string, note: string, opts: HandoffOptions = {}): Promise<HandbackResult> {
+    return I.handoffAndWait(this.ctx.http, sessionId, note, opts);
   }
   /** Wait until a person hands the screen back (no-op when nobody holds it). */
   waitForHandback(sessionId: string, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<HandbackResult> {
     return I.waitForHandback(this.ctx.http, sessionId, opts);
+  }
+  /**
+   * Ask the capsule's person a question with two to six fixed answers (FEAT-91) and by default wait for the tap. The
+   * owner is mailed a one-tap answer link that works on a phone; `onAsk` gets it before the wait.
+   */
+  ask(sessionId: string, question: string, options: string[], opts: AskOptions = {}): Promise<AskStatus> {
+    return I.askAndWait(this.ctx.http, sessionId, question, options, opts);
+  }
+  getAsk(sessionId: string, askId: string): Promise<AskStatus> {
+    return I.getAsk(this.ctx.http, sessionId, askId);
+  }
+  waitForAnswer(sessionId: string, askId: string, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<AskStatus> {
+    return I.waitForAnswer(this.ctx.http, sessionId, askId, opts);
+  }
+  /** Answer an ask as the owner (one of its options). */
+  answerAsk(sessionId: string, askId: string, answer: string): Promise<AskStatus> {
+    return I.answerAsk(this.ctx.http, sessionId, askId, answer);
+  }
+  cancelAsk(sessionId: string, askId: string): Promise<AskStatus> {
+    return I.cancelAsk(this.ctx.http, sessionId, askId);
   }
   /** One long-poll (max 25 s) for the next control change. */
   waitControl(sessionId: string, opts?: { version?: number; timeoutSec?: number; signal?: AbortSignal }): Promise<ControlWaitResult> {

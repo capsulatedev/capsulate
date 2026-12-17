@@ -1,8 +1,8 @@
 // The phone of an Android capsule (FEAT-44): the computer-use verbs with `surface: "android"`, in the phone's own
 // pixels (720x1280 by default). The capsule's screen shows the phone too, so the desktop verbs work on it as a mirror;
-// these go to the phone itself: its element tree (backend "android"), taps, typing in any script, keys, swipes and
-// screenshots. A phone request on a capsule without a phone fails (409 no_phone); it never falls back to the desktop.
-// A phone that is still waking up (right after a take) is waited for: see PHONE_READY_WAIT_MS.
+// these go to the phone itself: its element tree (backend "android"), taps, typing in any script, keys, swipes, a
+// stylus (FEAT-77), multi-finger touch (FEAT-90) and screenshots. A phone request on a capsule without a phone fails (409 no_phone); it never falls
+// back to the desktop. A phone that is still waking up (right after a take) is waited for: see PHONE_READY_WAIT_MS.
 //
 //   const phone = capsule.phone;
 //   await phone.tapElement({ name: "Settings" });
@@ -18,6 +18,8 @@ import type {
   ElementSelector,
   FindElementResult,
   InputResult,
+  PenOptions,
+  PenResult,
   ScreenInfoResult,
   ScreenPreset,
   ScreenSize,
@@ -25,6 +27,8 @@ import type {
   ScreenshotAfterOptions,
   ScreenshotOptions,
   ScreenshotResult,
+  TouchOptions,
+  TouchResult,
   UIElement,
   UITreeResult,
   WaitElementResult,
@@ -125,6 +129,26 @@ export class Phone {
       button: opts.hold ? "right" : "left",
       ...shot(opts),
     });
+  }
+
+  /**
+   * A stylus stroke on the phone (FEAT-77), the desktop pen's options in the phone's pixels: Android apps get the
+   * stylus or eraser with pressure, tilt, hover and the two stylus buttons. Screen info's `pen` says what it honours.
+   */
+  pen(opts: PenOptions): Promise<PenResult> {
+    const { screenshot, screenshotDelayMs, ...body } = opts;
+    return this.post("pen", { ...body, ...shot({ screenshot, screenshotDelayMs }) });
+  }
+
+  /**
+   * A touch with one to ten fingers on the phone's screen (FEAT-90), the desktop touch's options in the phone's
+   * pixels: a gesture (tap, double_tap, long_press, swipe, pinch, rotate) or the fingers themselves. Each finger is a
+   * pointer of Android's touch events, so a pinch zooms a map or a photo. Screen info's `touch` says whether the phone
+   * has its touch screen.
+   */
+  touch(opts: TouchOptions): Promise<TouchResult> {
+    const { screenshot, screenshotDelayMs, ...body } = opts;
+    return this.post("touch", { ...body, ...shot({ screenshot, screenshotDelayMs }) });
   }
 
   /** Scroll the content at (x, y): positive `dy` shows what is below (the finger moves up), positive `dx` the right. */

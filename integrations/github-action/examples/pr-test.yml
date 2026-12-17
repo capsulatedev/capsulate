@@ -16,10 +16,10 @@ jobs:
         with:
           api-key: ${{ secrets.CAPSULATE_API_KEY }}
           template: ubuntu-22.04-headless
-          size: 2c4g
+          size: 1c2g
           run: |
             git clone "$REPO_URL" repo && cd repo && git checkout "$REPO_SHA"
             if   [ -f package.json ];      then npm ci && npm test;
             elif [ -f requirements.txt ];  then pip install -r requirements.txt && pytest -q;
             elif [ -f go.mod ];            then go test ./...;
-            else echo "No recognized project manifest — nothing to test."; fi
+            else echo "No recognized project manifest, nothing to test."; fi

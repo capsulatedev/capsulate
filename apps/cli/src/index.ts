@@ -32,6 +32,7 @@ import { registerSkills } from "./commands/skills.js"; // Phase SK — skills
 import { registerInbox, registerRuns } from "./commands/runs.js"; // Phase SK — runs of skills, the inbox
 import { registerLessons } from "./commands/lessons.js"; // Phase SK — lessons
 import { registerInit } from "./commands/init.js"; // FEAT-42: zero to a watched desktop
+import { registerWebhooks } from "./commands/webhooks.js"; // FEAT-91: the team's webhooks
 
 const program = new Command();
 
@@ -65,6 +66,7 @@ registerSkills(program);
 registerRuns(program);
 registerInbox(program);
 registerLessons(program);
+registerWebhooks(program);
 
 program.addHelpText(
   "after",

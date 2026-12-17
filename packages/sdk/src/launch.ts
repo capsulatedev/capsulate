@@ -45,16 +45,30 @@ export function newIdempotencyKey(): string {
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** POST /sessions with a key, asking again until the capsule comes, a refusal, or the time limit. */
-export async function postLaunch(http: Http, body: Record<string, unknown>, opts: LaunchRetryOptions = {}): Promise<CapsuleData> {
+export function postLaunch(http: Http, body: Record<string, unknown>, opts: LaunchRetryOptions = {}): Promise<CapsuleData> {
+  return postUntilCreated<CapsuleData>(http, `/sessions`, body, opts, "create");
+}
+
+/**
+ * POST a request that launches a capsule (a launch, or an undo that launches a fresh copy) with a key, asking again
+ * until the answer comes, a refusal, or the time limit. `call` names the SDK call to repeat in the timeout error.
+ */
+export async function postUntilCreated<T>(
+  http: Http,
+  path: string,
+  body: Record<string, unknown>,
+  opts: LaunchRetryOptions,
+  call: string,
+): Promise<T> {
   const key = opts.idempotencyKey ?? newIdempotencyKey();
   const limitMs = opts.createTimeoutMs ?? 15 * 60_000;
   const deadline = Date.now() + limitMs;
   let creating = false;
   let dropped = 0;
   for (;;) {
-    let data: CapsuleData | LaunchPending;
+    let data: T | LaunchPending;
     try {
-      data = await http.post<CapsuleData | LaunchPending>(`/sessions`, body, { headers: { "Idempotency-Key": key } });
+      data = await http.post<T | LaunchPending>(path, body, { headers: { "Idempotency-Key": key } });
     } catch (e) {
       dropped++;
       if (!isDroppedLaunch(e) || Date.now() >= deadline || (!creating && dropped > maxDroppedLaunches)) throw e;
@@ -67,8 +81,8 @@ export async function postLaunch(http: Http, body: Record<string, unknown>, opts
     if (Date.now() >= deadline) {
       throw new CapsulateError(
         `The capsule is still being created after ${Math.round(limitMs / 1000)} s. ` +
-          `Call create again with idempotencyKey "${key}" to get it.`,
-        { status: 202, body: data, request: { method: "POST", path: "/sessions" } },
+          `Call ${call} again with idempotencyKey "${key}" to get it.`,
+        { status: 202, body: data, request: { method: "POST", path } },
       );
     }
     await pause(Math.max(1, data.retryAfterSec ?? 5) * 1_000);

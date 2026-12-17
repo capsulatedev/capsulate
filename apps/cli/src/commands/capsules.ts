@@ -35,6 +35,12 @@ export function registerCapsules(program: Command): void {
     .option("--on-start <script>", "Shell script to run once ACTIVE")
     .option("--record", "Record the screen of a Linux desktop run onto its result page")
     .option("--no-record", "Do not record this run (desktop runs follow the server's default otherwise)")
+    .option("--record-fps <n>", "The recording's frame rate, 1 to 30 (default 8); 30 for smooth motion")
+    .option("--receipt", "Take a receipt of what the run changes on the computer (Linux; `cap changes <id>` reads it)")
+    .option("--no-receipt", "Take no receipt (desktop runs follow the server's default otherwise)")
+    .option("--timezone <zone>", "The computer's time zone, an IANA name (Asia/Tehran, Europe/Istanbul); Linux, Windows, Android")
+    .option("--locale <locale>", "The computer's language and formats (fa_IR, tr_TR, ja_JP); Linux")
+    .option("--keyboard <layout>", "The desktop's keyboard layout as XKB names it (ir, tr, de(nodeadkeys)); Linux desktops")
     .option("--allow <dest...>", "Network allowlist: the capsule reaches only these IPv4 addresses, CIDR ranges and domain names (e.g. pypi.org *.pythonhosted.org)")
     .option("--no-network", "Launch with no internet access (an empty allowlist)")
     .option("--persistent", "Keep this computer: no time limit, it sleeps when idle and wakes on the next call (Linux, teams with persistent computers)")
@@ -66,6 +72,12 @@ export function registerCapsules(program: Command): void {
     .option("--on-start <script>", "onStart script")
     .option("--record", "Record the screen (Linux desktops)")
     .option("--no-record", "Do not record this run")
+    .option("--record-fps <n>", "Recording frame rate, 1 to 30 (default 8)")
+    .option("--receipt", "Take a receipt of what the run changes (Linux)")
+    .option("--no-receipt", "Take no receipt")
+    .option("--timezone <zone>", "Time zone, an IANA name (Linux, Windows, Android)")
+    .option("--locale <locale>", "Language and formats, e.g. fa_IR (Linux)")
+    .option("--keyboard <layout>", "Keyboard layout, e.g. ir (Linux desktops)")
     .option("--allow <dest...>", "Network allowlist (IPv4 addresses, CIDR ranges and domain names)")
     .option("--no-network", "No internet access (an empty allowlist)")
     .option("--persistent", "Persistent computer: sleeps when idle, wakes on the next call")
@@ -287,6 +299,11 @@ async function doLaunch(command: Command): Promise<void> {
       envFile?: string[];
       onStart?: string;
       record?: boolean;
+      recordFps?: string;
+      receipt?: boolean;
+      timezone?: string;
+      locale?: string;
+      keyboard?: string;
       allow?: string[];
       network?: boolean;
       persistent?: boolean;
@@ -309,6 +326,11 @@ async function doLaunch(command: Command): Promise<void> {
       env: envFromFlags(o.envFile, o.env ? parseKeyVals(o.env) : undefined),
       onStart: o.onStart,
       record: o.record,
+      recordFps: o.recordFps ? parseInt(o.recordFps, 10) : undefined,
+      receipt: o.receipt,
+      timezone: o.timezone,
+      locale: o.locale,
+      keyboard: o.keyboard,
       egress,
       persistent: o.persistent || undefined,
       idleMinutes,
@@ -323,6 +345,7 @@ async function doLaunch(command: Command): Promise<void> {
         (d.persistent ? `\n  persistent: sleeps after ${d.idleMinutes ?? 15} idle minutes, wakes on the next call` : "") +
         (d.skill ? `\n  ${skillLine(d.skill)}` : "") +
         (d.recorded ? `\n  recording the screen` : "") +
+        (d.receipt ? `\n  taking a receipt of what changes (cap changes ${d.sessionId})` : "") +
         (d.resultUrl ? `\n  result ${d.resultUrl}` : ""),
     );
   });

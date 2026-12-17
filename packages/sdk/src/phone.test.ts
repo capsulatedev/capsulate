@@ -108,3 +108,46 @@ test("setScreen sends a preset or a size to screen/size", async () => {
   assert.deepEqual(calls[0]!.body, { sessionId: "s1", surface: "android", preset: "tablet" });
   assert.deepEqual(calls[1]!.body, { sessionId: "s1", surface: "android", width: 1080, height: 1920, dpi: 400 });
 });
+
+// FEAT-77: the phone's stylus is the desktop pen's route with surface android, the stroke's options passed as they are
+// and a screenshot asked for in the API's fields.
+test("phone.pen draws on the phone through the pen route", async () => {
+  const { cap, calls } = fakeApi(() => ({ ok: true, samples: 12, durationMs: 60 }));
+  const r = await cap.capsules.phone("s1").pen({
+    path: [[100, 300], [600, 900]],
+    pressure: [0.2, 0.9],
+    tiltX: 30,
+    tool: "eraser",
+    screenshot: true,
+  });
+  assert.equal(r.samples, 12);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.path, "/sessions/s1/pen");
+  assert.deepEqual(calls[0]!.body, {
+    sessionId: "s1",
+    surface: "android",
+    path: [[100, 300], [600, 900]],
+    pressure: [0.2, 0.9],
+    tiltX: 30,
+    tool: "eraser",
+    screenshot: true,
+  });
+});
+
+// FEAT-90: the phone's touch screen is the desktop touch's route with surface android.
+test("phone.touch pinches on the phone through the touch route", async () => {
+  const { cap, calls } = fakeApi(() => ({ ok: true, contacts: 2, samples: 40, durationMs: 300 }));
+  const r = await cap.capsules.phone("s1").touch({ gesture: "pinch", x: 360, y: 640, scale: 2, screenshot: true });
+  assert.equal(r.contacts, 2);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.path, "/sessions/s1/touch");
+  assert.deepEqual(calls[0]!.body, {
+    sessionId: "s1",
+    surface: "android",
+    gesture: "pinch",
+    x: 360,
+    y: 640,
+    scale: 2,
+    screenshot: true,
+  });
+});

@@ -240,6 +240,9 @@ export class Http {
   patch<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
     return this.request<T>("PATCH", path, { ...opts, body });
   }
+  put<T>(path: string, body?: unknown, opts?: RequestOptions): Promise<T> {
+    return this.request<T>("PUT", path, { ...opts, body });
+  }
   delete<T>(path: string, opts?: RequestOptions): Promise<T> {
     return this.request<T>("DELETE", path, opts);
   }

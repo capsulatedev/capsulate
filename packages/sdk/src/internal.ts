@@ -32,6 +32,20 @@ export function encodeBase64(text: string): string {
   return btoa(bin);
 }
 
+/** Base64-encode bytes (works in Node and browsers, in chunks so a large file does not overflow the stack). */
+export function bytesToBase64(bytes: Uint8Array): string {
+  if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("base64");
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** Decode base64 to bytes. */
+export function base64ToBytes(b64: string): Uint8Array {
+  if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
 /** Decode base64 to a UTF-8 string. */
 export function decodeBase64(b64: string): string {
   if (typeof Buffer !== "undefined") return Buffer.from(b64, "base64").toString("utf-8");

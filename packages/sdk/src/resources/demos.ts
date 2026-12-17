@@ -11,11 +11,16 @@ export class Demos {
   constructor(private readonly ctx: ClientContext) {}
 
   async create(opts: CreateDemoOptions): Promise<DemoLink> {
+    if (!opts.templateId && !opts.snapshotId) {
+      throw new TypeError("demos.create needs a templateId or a snapshotId");
+    }
     const teamId = await this.ctx.resolveTeamId(opts.teamId);
     return this.ctx.http.post<DemoLink>(`/demos`, {
       teamId,
       name: opts.name,
-      templateId: opts.templateId,
+      ...(opts.templateId ? { templateId: opts.templateId } : {}),
+      ...(opts.snapshotId ? { snapshotId: opts.snapshotId } : {}),
+      ...(opts.startUrl ? { startUrl: opts.startUrl } : {}),
       size: opts.size ?? "1c2g", // BUG-94: a size every plan runs
       region: opts.region,
       permission: opts.permission ?? "interactive",

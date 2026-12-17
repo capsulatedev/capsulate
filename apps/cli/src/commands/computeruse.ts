@@ -1,6 +1,6 @@
 import type { Command } from "commander";
-import { writeFileSync } from "node:fs";
-import type { ElementSelector, RunResult, ScreenshotResult, UINode, UITreeResult } from "@capsulate/sdk";
+import { readFileSync, writeFileSync } from "node:fs";
+import type { AudioCaptureOptions, ElementSelector, PenOptions, TouchOptions, RunChanges, RunResult, RunTotals, ScreenshotResult, UINode, UITreeResult } from "@capsulate/sdk";
 import { withClient } from "./_shared.js";
 import { result, success, info, out, isJsonMode, table, trunc, fmtBytes } from "../output.js";
 
@@ -141,6 +141,195 @@ export function registerComputerUse(program: Command): void {
     }),
   );
 
+  // FEAT-76: the capsule's tablet pen (pressure, tilt, hover, the eraser), for drawing and handwriting apps.
+  withShotOptions(
+    program
+      .command("pen <id> [points...]")
+      .description("Draw with the tablet pen along x,y points, e.g. cap pen <id> 100,200 300,240.5 --pressure 0.2,0.9 --taper 0.15")
+      .option("--samples <file>", "A JSON file with the stroke's samples [{x, y, t, pressure, ...}] instead of points")
+      .option("--eraser", "Use the eraser end")
+      .option("--smooth", "Draw a curve through the points")
+      .option("--closed", "Return to the first point")
+      .option("--hover", "Move above the screen without touching")
+      .option("--pressure <values>", "0 to 1, or comma-separated values spread along the path")
+      .option("--taper <in[,out]>", "Thin ends: the share of the path the pressure ramps over (0 to 0.5)")
+      .option("--tilt <x[,y]>", "Tilt in degrees, -90 to 90")
+      .option("--buttons <list>", "Barrel buttons held, e.g. 1 or 1,2")
+      .option("--speed <px>", "Pixels a second along the path (default 600)", Number)
+      .option("--hold-ms <ms>", "Keep still at the end before lifting (a long press)", (v) => parseInt(v, 10))
+      .option("--stay", "Leave the pen hovering after the stroke")
+      .option("--phone", "Draw on the phone of an Android capsule, in the phone's pixels (a stylus)"),
+  ).action((id: string, points: string[], _o, command: Command) =>
+    withClient(command, async (client) => {
+      const local = command.opts<
+        {
+          samples?: string;
+          eraser?: boolean;
+          smooth?: boolean;
+          closed?: boolean;
+          hover?: boolean;
+          pressure?: string;
+          taper?: string;
+          tilt?: string;
+          buttons?: string;
+          speed?: number;
+          holdMs?: number;
+          stay?: boolean;
+          phone?: boolean;
+        } & ShotOpts
+      >();
+      const nums = (v: string, what: string) =>
+        v.split(",").map((x) => {
+          const n = Number(x.trim());
+          if (!Number.isFinite(n)) throw new Error(`${what} takes numbers: ${v}`);
+          return n;
+        });
+      const opts: PenOptions = { tool: local.eraser ? "eraser" : undefined, stay: local.stay, ...shotArgs(local) };
+      if (local.samples) {
+        if (points.length) throw new Error("give points or --samples, not both");
+        opts.samples = JSON.parse(readFileSync(local.samples, "utf8"));
+      } else {
+        if (!points.length) throw new Error("give x,y points or --samples <file>");
+        opts.path = points.map((p) => {
+          const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(p.trim());
+          if (!m) throw new Error(`a point is x,y in pixels: ${p}`);
+          return [Number(m[1]), Number(m[2])] as [number, number];
+        });
+        Object.assign(opts, { smooth: local.smooth, closed: local.closed, hover: local.hover, speed: local.speed, holdMs: local.holdMs });
+        if (local.pressure) opts.pressure = nums(local.pressure, "--pressure");
+        if (local.taper) {
+          const [tin, tout] = nums(local.taper, "--taper");
+          opts.taper = { in: tin, out: tout ?? tin };
+        }
+        if (local.tilt) {
+          const [tx, ty] = nums(local.tilt, "--tilt");
+          opts.tiltX = tx;
+          if (ty !== undefined) opts.tiltY = ty;
+        }
+        if (local.buttons) opts.buttons = nums(local.buttons, "--buttons");
+      }
+      const r = local.phone ? await client.capsules.phone(id).pen(opts) : await client.capsules.pen(id, opts);
+      result(r, () => {
+        let line = `✓ pen${local.phone ? " (phone)" : ""}: ${r.samples} samples in ${r.durationMs} ms`;
+        if (r.ignored?.length) line += ` (not taken here: ${r.ignored.join(", ")})`;
+        if (r.reduced?.length) line += ` (coarser here: ${r.reduced.join(", ")})`;
+        return line;
+      });
+      emitShot(r, local);
+    }),
+  );
+
+  // FEAT-90: the capsule's touch screen, up to ten fingers.
+  withShotOptions(
+    program
+      .command("touch <id> <gesture> [at]")
+      .description(
+        "Touch the screen: tap, double_tap, long_press, swipe, pinch or rotate at x,y, e.g. cap touch <id> pinch 640,400 --scale 2, " +
+          "cap touch <id> swipe 640,600 --dy -300 --fingers 2; or cap touch <id> contacts --contacts <file>",
+      )
+      .option("--fingers <n>", "Fingers side by side (tap, double_tap, long_press, swipe)", (v) => parseInt(v, 10))
+      .option("--dx <px>", "A swipe's distance across", Number)
+      .option("--dy <px>", "A swipe's distance down (negative is up)", Number)
+      .option("--scale <f>", "A pinch's end spread over its start (2 zooms in, 0.5 out)", Number)
+      .option("--degrees <deg>", "A rotation's turn, clockwise", Number)
+      .option("--spread <px>", "Distance between a pinch's or rotation's fingers at the start (default 200)", Number)
+      .option("--angle <deg>", "Direction of the line through a pinch's or rotation's fingers", Number)
+      .option("--contacts <file>", "A JSON file with the fingers [{path: [[x, y], ...], startMs, durationMs}] (gesture: contacts)")
+      .option("--speed <px>", "Pixels a second a finger moves (default 1000)", Number)
+      .option("--duration-ms <ms>", "A gesture's time", (v) => parseInt(v, 10))
+      .option("--hold-ms <ms>", "A tap's touch, a long press's length, or a pause at a swipe's end", (v) => parseInt(v, 10))
+      .option("--phone", "Touch the phone of an Android capsule, in the phone's pixels"),
+  ).action((id: string, gesture: string, at: string | undefined, _o, command: Command) =>
+    withClient(command, async (client) => {
+      const local = command.opts<
+        {
+          fingers?: number;
+          dx?: number;
+          dy?: number;
+          scale?: number;
+          degrees?: number;
+          spread?: number;
+          angle?: number;
+          contacts?: string;
+          speed?: number;
+          durationMs?: number;
+          holdMs?: number;
+          phone?: boolean;
+        } & ShotOpts
+      >();
+      const opts: TouchOptions = { speed: local.speed, ...shotArgs(local) };
+      if (gesture === "contacts") {
+        if (!local.contacts) throw new Error("give --contacts <file> with the fingers");
+        opts.contacts = JSON.parse(readFileSync(local.contacts, "utf8"));
+      } else {
+        const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec((at ?? "").trim());
+        if (!m) throw new Error(`a gesture needs its point as x,y in pixels: ${at ?? "(none)"}`);
+        Object.assign(opts, {
+          gesture: gesture as TouchOptions["gesture"],
+          x: Number(m[1]),
+          y: Number(m[2]),
+          fingers: local.fingers,
+          dx: local.dx,
+          dy: local.dy,
+          scale: local.scale,
+          degrees: local.degrees,
+          spread: local.spread,
+          angle: local.angle,
+          durationMs: local.durationMs,
+          holdMs: local.holdMs,
+        });
+      }
+      const r = local.phone ? await client.capsules.phone(id).touch(opts) : await client.capsules.touch(id, opts);
+      result(
+        r,
+        () =>
+          `✓ touch${local.phone ? " (phone)" : ""}: ${r.contacts} finger${r.contacts === 1 ? "" : "s"}, ${r.samples} samples in ${r.durationMs} ms`,
+      );
+      emitShot(r, local);
+    }),
+  );
+
+  // FEAT-88: the capsule's ears and voice.
+  program
+    .command("capture-audio <id> <seconds>")
+    .description(
+      "Record what the capsule's speaker plays: the next seconds, or with --from last the seconds just before, e.g. " +
+        "cap capture-audio <id> 5 --out heard.wav",
+    )
+    .option("--from <when>", "next (default) or last")
+    .option("--rate <hz>", "8000, 16000 (default), 24000, 44100 or 48000; last is 16000", (v) => parseInt(v, 10))
+    .option("--out <file>", "Write the WAV here")
+    .action((id: string, seconds: string, _o, command: Command) =>
+      withClient(command, async (client) => {
+        const local = command.opts<{ from?: string; rate?: number; out?: string }>();
+        const s = Number(seconds);
+        if (!Number.isFinite(s) || s <= 0) throw new Error(`seconds must be a number: ${seconds}`);
+        if (local.from && local.from !== "next" && local.from !== "last") throw new Error("--from is next or last");
+        const opts: AudioCaptureOptions = { seconds: s };
+        if (local.from) opts.from = local.from as AudioCaptureOptions["from"];
+        if (local.rate) opts.rate = local.rate as AudioCaptureOptions["rate"];
+        const { bytes, ...r } = await client.capsules.captureAudio(id, opts);
+        if (local.out && bytes) writeFileSync(local.out, bytes);
+        const shown = local.out ? { ...r, audio: undefined, file: local.out } : r;
+        result(shown, () =>
+          `✓ ${r.from} ${r.durationMs} ms: ${r.silent ? "silence" : `sound, peak ${r.peakDb} dBFS, rms ${r.rmsDb} dBFS`}` +
+          (local.out ? `, saved to ${local.out}` : ""),
+        );
+      }),
+    );
+
+  program
+    .command("play-to-mic <id> <file>")
+    .description("Play a sound file (WAV, MP3, Ogg, Opus, FLAC; at most 1.5 MB and 60 s) into the capsule's microphone")
+    .option("--no-wait", "Answer once it starts instead of when it has played")
+    .action((id: string, file: string, _o, command: Command) =>
+      withClient(command, async (client) => {
+        const local = command.opts<{ wait?: boolean }>();
+        const r = await client.capsules.playToMic(id, new Uint8Array(readFileSync(file)), local.wait === false ? { wait: false } : {});
+        result(r, () => `✓ played ${r.durationMs} ms into the microphone${r.waited ? "" : " (still playing)"}`);
+      }),
+    );
+
   withShotOptions(
     program.command("type <id> <text>").description("Type text (computer-use)"),
   ).action((id: string, text: string, _o, command: Command) =>
@@ -155,12 +344,13 @@ export function registerComputerUse(program: Command): void {
   withShotOptions(
     program
       .command("key <id> <keys...>")
-      .description("Press key(s) / chord, e.g. cap key sess-123 ctrl c"),
+      .description("Press key(s) / chord, e.g. cap key sess-123 ctrl c; --hold-ms 500 holds each one down")
+      .option("--hold-ms <ms>", "Hold each key or chord down this long before releasing it", (v) => parseInt(v, 10)),
   ).action((id: string, keys: string[], _o, command: Command) =>
     withClient(command, async (client) => {
-      const local = command.opts<ShotOpts>();
-      const r = await client.capsules.key(id, keys, shotArgs(local));
-      result(r, () => `✓ pressed ${keys.join("+")}`);
+      const local = command.opts<{ holdMs?: number } & ShotOpts>();
+      const r = await client.capsules.key(id, keys, { ...(local.holdMs ? { holdMs: local.holdMs } : {}), ...shotArgs(local) });
+      result(r, () => `✓ pressed ${keys.join("+")}${local.holdMs ? ` (held ${local.holdMs} ms)` : ""}`);
       emitShot(r, local);
     }),
   );
@@ -379,6 +569,35 @@ export function registerComputerUse(program: Command): void {
       }),
     );
 
+  program
+    .command("changes <id>")
+    .description("Show what a run changed on the computer: files, settings and packages since it began (a launch with a receipt)")
+    .action((id: string, _o, command: Command) =>
+      withClient(command, async (client) => {
+        const r = await client.capsules.changes(id);
+        result(r, (d: RunChanges) => renderChanges(d));
+      }),
+    );
+
+  program
+    .command("undo <id>")
+    .description("Undo a run: a fresh capsule from the same starting point and settings replaces this one (not persistent computers)")
+    .option("-w, --wait", "Wait until the fresh capsule is ACTIVE")
+    .action((id: string, _o, command: Command) =>
+      withClient(command, async (client) => {
+        const local = command.opts<{ wait?: boolean }>();
+        const c = await client.capsules.undo(id);
+        if (local.wait) await c.waitUntilActive();
+        result(
+          c.data,
+          (d: any) =>
+            `✓ Undone: fresh capsule ${d.sessionId} (${d.status}) as ${id} was before the run\n` +
+            `  ${id} is destroyed; use ${d.sessionId} from here on` +
+            (d.resultUrl ? `\n  result ${d.resultUrl}` : ""),
+        );
+      }),
+    );
+
   // ── checkpoint / rollback (Phase CU.3): snapshot-backed safety net for agents ──
 
   const cp = program.command("checkpoint").description("Checkpoint a capsule's disk so an agent can roll back");
@@ -489,6 +708,7 @@ export function renderResult(d: RunResult): string {
     `  capsule ${d.sessionId}  ${d.templateId ?? ""}  ${d.active ? "running" : `ended (${d.status})`}${d.recording ? "  recording the screen" : ""}`,
   ];
   if (d.resultUrl) lines.push(`  result ${d.resultUrl}`);
+  if (d.totals) lines.push(`  ${totalsLine(d.totals)}`);
   const steps = d.steps ?? [];
   lines.push("", `Steps (${steps.length}${d.stepsFrom && d.stepsFrom !== "none" ? `, ${d.stepsFrom}` : ""}${d.truncated ? ", the last 2000" : ""}):`);
   if (steps.length === 0) lines.push("  (none)");
@@ -517,6 +737,36 @@ export function renderResult(d: RunResult): string {
   if (d.runs?.length) {
     lines.push("", "Skill runs:");
     for (const run of d.runs as any[]) lines.push(`  ${run.runId}  ${run.status}  ${run.skillName ?? ""}`.trimEnd());
+  }
+  if (d.changes) lines.push("", renderChanges(d.changes));
+  else if (d.receipt) lines.push("", `What changed: cap changes ${d.sessionId}`);
+  if (d.undo?.to) lines.push("", `Undone: the computer continues as ${d.undo.to}`);
+  else if (d.undo?.of) lines.push("", `This capsule is the undo of ${d.undo.of}`);
+  if (d.undo?.available) lines.push(`  cap undo ${d.sessionId} puts the computer back as it was before the run`);
+  return lines.join("\n");
+}
+
+/** A run's totals in one line: "ran 41 min · 2,500 actions · a person took the screen 2 times". */
+export function totalsLine(t: RunTotals): string {
+  const s = Math.round((t.durationMs ?? 0) / 1000);
+  const ran = s < 60 ? `${s} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+  const n = t.takeovers ?? 0;
+  const took = n === 0 ? "no person took the screen" : `a person took the screen ${n === 1 ? "once" : `${n.toLocaleString("en-US")} times`}`;
+  return `ran ${ran} · ${(t.actions ?? 0).toLocaleString("en-US")} action${t.actions === 1 ? "" : "s"} · ${took}${t.partial ? " (counts may miss steps)" : ""}`;
+}
+
+/** A receipt: one line per file, folder of files, setting or package. */
+export function renderChanges(d: RunChanges): string {
+  const n = d.counts ?? { files: 0, settings: 0, packages: 0 };
+  const lines = [`What changed${d.final ? "" : " so far"} (${n.files} files, ${n.settings} settings, ${n.packages} packages${d.truncated ? ", cut to 200 a list" : ""}):`];
+  if (n.files + n.settings + n.packages === 0) lines.push("  nothing");
+  const mark = (c: string) => (c === "added" ? "+" : c === "removed" ? "-" : "~");
+  for (const f of [...(d.files ?? []), ...(d.settings ?? [])]) {
+    lines.push(`  ${mark(f.change)} ${f.path}${f.files ? `  (${f.files} files)` : ""}`);
+  }
+  for (const p of d.packages ?? []) {
+    const v = p.change === "upgraded" && p.from ? `${p.from} -> ${p.version}` : (p.version ?? "");
+    lines.push(`  ${p.change === "upgraded" ? "^" : mark(p.change)} ${p.kind} ${p.name} ${v}`.trimEnd());
   }
   return lines.join("\n");
 }

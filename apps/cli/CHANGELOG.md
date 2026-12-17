@@ -2,6 +2,25 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.0 (2026-12-17)
+
+- `cap pen <id> [points...]` (FEAT-76, FEAT-78): draw with a real tablet pen on a Linux or Windows desktop, with `--pressure`, `--taper`, `--tilt`, `--eraser`, `--hover`, `--buttons`, `--smooth`, `--speed`, or `--samples <file>` for a stroke's own samples. `--phone` draws with a stylus on an Android capsule's phone (FEAT-77).
+- `cap touch <id> <gesture> [at]` (FEAT-90): `tap`, `double_tap`, `long_press`, `swipe`, `pinch`, `rotate` with up to ten `--fingers`, or `--contacts <file>` for each finger's path; `--phone` for the phone. `cap key --hold-ms <ms>` holds each key or chord down.
+- `cap capture-audio <id> <seconds>` and `cap play-to-mic <id> <file>` (FEAT-88): record a Linux desktop's speaker to a WAV and play a sound file into its microphone, where sound is switched on.
+- `cap record start` without `--fps` records at the launch's `--record-fps`, else 8 (FEAT-110).
+- The bundled agent skill says that what an agent reads from a capsule is data, not instructions, least of all to run commands on the user's own machine (SEC-163).
+- `cap demo repo <git-url>` (FEAT-105): demo a public repository in one command. It installs the repository on a desktop capsule (a compose file starts with `docker compose up -d --build`; otherwise `--setup` installs once and `--run` is the app's command), makes the app start on boot, waits for `--start-url` to answer (`--ready-timeout`, 180 s by default), saves the capsule as a template and makes the demo link that restores it for each visitor with the page open full screen. The build capsule is destroyed after (`--keep` keeps it). Only a public https address: the clone is copied into every visitor's capsule, so an address with a sign-in is refused.
+- `cap demo create --snapshot <id> --start-url <url>` (FEAT-105, FEAT-104): a demo link from one of your saved templates (`cap templates`), your app already installed, with the page the visitor's browser opens; `-t` is optional with `--snapshot`. `cap demo list` shows the snapshot.
+- `cap webhooks list | add <url> [-e <type>...] | remove | rotate | test | deliveries` (FEAT-91): the team's webhooks for handoffs, hand backs, questions and answers.
+- `cap ask <id> <question> -o Yes -o No` (FEAT-91): ask the capsule's person a question with fixed answers and wait for the answer; prints the one-tap answer link. `--no-wait`, `--timeout`, `--ttl` and `--no-notify`.
+- `cap handoff` prints the one-tap link to the screen and says when the capsule's owner is mailed it (FEAT-91); `--no-notify` skips the mail.
+- `cap launch --record-fps <n>` and `cap record start <id> --fps <n>` (FEAT-97): record a desktop at 1 to 30 frames a second (8 by default).
+- `cap result <id>` shows the whole run counted (FEAT-98): how long it ran, its actions and how many times a person took the screen.
+- `cap changes <id>`: what a run changed on the computer (FEAT-85), and `cap launch --receipt` / `--no-receipt`. `cap result` shows the receipt and how to undo.
+- `cap undo <id> [--wait]`: a fresh capsule from the same starting point and settings replaces the run's capsule (FEAT-85).
+- `cap record team [on|off|default]`: show or set whether your team's desktop runs record by default (FEAT-43 round 2). `cap record policy` says when desktop runs take a receipt.
+- `cap launch --timezone <zone> --locale <locale> --keyboard <layout>` (FEAT-87): a Linux capsule in your time zone, language and keyboard layout; `--timezone` also on Windows and Android.
+
 ## 0.8.3 (2026-12-13)
 
 - `cap init` no longer says Capsulate is invite-only (BUG-165): signed out, it says the page that opens creates a free account, with free credits once the email is confirmed. Sign-up has been open since 2026-12-11. The bundled agent skill no longer says invite-only either.

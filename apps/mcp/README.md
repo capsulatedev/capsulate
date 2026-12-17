@@ -43,9 +43,11 @@ For a self-hosted or non-default deployment, also set
 
 | Tool | What it does |
 | --- | --- |
-| `capsulate_launch` | Launch a capsule and wait until ready. `allow` limits its network to a list of IPv4 addresses, CIDR ranges and domain names (`[]` for no internet); `persistent` and `idleMinutes` keep a Linux computer that sleeps when idle and wakes on the next call (0.8.0); `record` records a Linux desktop's screen onto its result page (`false` turns the server's default off). The result carries `resultUrl` |
+| `capsulate_launch` | Launch a capsule and wait until ready. `allow` limits its network to a list of IPv4 addresses, CIDR ranges and domain names (`[]` for no internet); `persistent` and `idleMinutes` keep a Linux computer that sleeps when idle and wakes on the next call (0.8.0); `record` records a Linux desktop's screen onto its result page (`false` turns the server's default off); `receipt` takes a receipt of what the run changes. The result carries `resultUrl` |
 | `capsulate_list` / `capsulate_get` | Inspect capsules |
 | `capsulate_result` | A run's result: each step with its check, the verdict, the recordings and `resultUrl`, the page a person opens. Works after the capsule ended |
+| `capsulate_changes` | What a run changed on the computer: files, settings and packages since it began (a launch with `receipt`, the default for desktops where the server takes receipts) |
+| `capsulate_undo` | Undo a run: a fresh capsule from the same starting point and settings replaces this one. Returns the new `sessionId` |
 | `capsulate_destroy` | Tear a capsule down |
 | `capsulate_exec` | Run a command (argv array) |
 | `capsulate_run_code` | Run a python/node/bash snippet |
@@ -97,8 +99,10 @@ its narration, and can take the screen at any time.
 | `capsulate_console_link` | A signed, expiring URL that opens the live screen in any browser with no login (`control` or `view`) |
 | `capsulate_say` | Show one line of narration on the live console |
 | `capsulate_control` | Who is driving: `free`, `agent` (the AI) or `human`; `take` or `release` the screen; set the `pace` (`natural` or `presentation`) for a person watching |
-| `capsulate_handoff` | Hand the screen to the person with a note ("Please sign in"), wait until they hand it back, get their note |
+| `capsulate_handoff` | Hand the screen to the person with a note ("Please sign in"), wait until they hand it back, get their note; the owner is mailed a one-tap link to the screen |
 | `capsulate_wait_for_handback` | Keep waiting for the person to hand the screen back |
+| `capsulate_ask` | Ask the person a question with 2 to 6 fixed answers and wait for the tap (any capsule); the owner is mailed a one-tap answer link |
+| `capsulate_wait_for_answer` | Keep waiting for the answer |
 
 While a person holds the screen, the AI's input verbs answer `human_in_control` and nothing reaches
 the capsule; the tool result says to wait with `capsulate_wait_for_handback`. Reading the screen

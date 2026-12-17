@@ -60,10 +60,12 @@ export function registerExtras(program: Command): void {
   rec
     .command("start <id>")
     .description("Start an on-demand recording")
+    .option("--fps <n>", "Frame rate, 1 to 30 (default: the launch's --record-fps, else 8); 30 for smooth motion")
     .action((id: string, _o, command: Command) =>
       withClient(command, async (client) => {
-        const r = await client.capsules.recordings.start(id);
-        result(r, () => `✓ recording started`);
+        const local = command.opts<{ fps?: string }>();
+        const r = await client.capsules.recordings.start(id, local.fps ? { fps: parseInt(local.fps, 10) } : {});
+        result(r, (d: any) => `✓ recording started${d?.fps ? ` at ${d.fps} fps` : ""}`);
       }),
     );
   rec
@@ -136,7 +138,28 @@ export function registerExtras(program: Command): void {
         const p = await client.recordings.policy();
         result(p, (d: any) =>
           `desktop runs record by default: ${d.desktopDefault ? "yes (launch with --no-record to skip)" : "no (launch with --record)"}\n` +
-          `a run's recordings are kept: ${d.retentionDays > 0 ? `${d.retentionDays} days` : "until deleted"}`,
+          `a run's recordings are kept: ${d.retentionDays > 0 ? `${d.retentionDays} days` : "until deleted"}` +
+          (d.receipts ? `\ndesktop runs take a receipt of what they change (launch with --no-receipt to skip)` : ""),
+        );
+      }),
+    );
+  rec
+    .command("team [mode]")
+    .description("Show or set whether your team's desktop runs record by default: on, off, or default (follow Capsulate)")
+    .action((mode: string | undefined, _o, command: Command) =>
+      withClient(command, async (client) => {
+        let v: boolean | null;
+        if (mode === undefined) {
+          v = await client.recordings.teamSwitch();
+        } else {
+          const want = { on: true, off: false, default: null }[mode.toLowerCase() as "on" | "off" | "default"];
+          if (want === undefined) throw new Error("Give on, off or default.");
+          v = await client.recordings.setTeamSwitch(want);
+        }
+        result({ recordRuns: v }, () =>
+          v === null
+            ? "your team follows Capsulate's default for recording desktop runs"
+            : `your team ${v ? "records" : "does not record"} its desktop runs unless the launch says otherwise`,
         );
       }),
     );

@@ -29,6 +29,15 @@ import type {
   ScreenshotAfterOptions,
   MouseButton,
   StrokeOptions,
+  PenOptions,
+  PenResult,
+  KeyOptions,
+  TouchOptions,
+  TouchResult,
+  AudioCaptureOptions,
+  AudioCaptureResult,
+  PlayToMicOptions,
+  PlayToMicResult,
   Care,
   Snapshot,
   GuestInvite,
@@ -63,8 +72,12 @@ import type {
   RunArtifact,
   ControlStatus,
   HandbackResult,
+  HandoffOptions,
+  AskStatus,
+  AskOptions,
   ConsoleLink,
   Pace,
+  RunChanges,
 } from "./types.js";
 
 export class Capsule {
@@ -170,11 +183,28 @@ export class Capsule {
   ): Promise<InputResult> {
     return I.drag(this.ctx.http, this.id, x1, y1, x2, y2, button, opts);
   }
+  /** A pen stroke with pressure, tilt, hover, the eraser and barrel buttons (FEAT-76); see PenOptions. */
+  pen(opts: PenOptions): Promise<PenResult> {
+    return I.pen(this.ctx.http, this.id, opts);
+  }
   type(text: string, opts?: ScreenshotAfterOptions): Promise<InputResult> {
     return I.typeText(this.ctx.http, this.id, text, opts);
   }
-  key(keys: string[], opts?: ScreenshotAfterOptions): Promise<InputResult> {
+  /** Press keys or chords; `holdMs` holds each one down that long (FEAT-90, Linux and Windows desktops). */
+  key(keys: string[], opts?: KeyOptions): Promise<InputResult> {
     return I.sendKeys(this.ctx.http, this.id, keys, opts);
+  }
+  /** A touch: tap, double tap, long press, swipe, pinch or rotate, or the fingers themselves (FEAT-90); see TouchOptions. */
+  touch(opts: TouchOptions): Promise<TouchResult> {
+    return I.touch(this.ctx.http, this.id, opts);
+  }
+  /** Record what the capsule's speaker plays next, or played last (FEAT-88): a WAV and its loudness. */
+  captureAudio(opts: AudioCaptureOptions): Promise<AudioCaptureResult> {
+    return I.captureAudio(this.ctx.http, this.id, opts);
+  }
+  /** Play a sound file (bytes or base64) into the capsule's microphone (FEAT-88). */
+  playToMic(audio: Uint8Array | ArrayBuffer | string, opts?: PlayToMicOptions): Promise<PlayToMicResult> {
+    return I.playToMic(this.ctx.http, this.id, audio, opts);
   }
 
   // ---- deep computer-use (Phase CU): structured introspection + rich primitives ----
@@ -272,16 +302,31 @@ export class Capsule {
   }
   /**
    * Hand the screen to a person with a note ("Please sign in, then hand it back") and by default wait
-   * (up to `timeoutMs`, 10 min) until they hand it back. Their note comes back in `note`.
+   * (up to `timeoutMs`, 10 min) until they hand it back. Their note comes back in `note`. The capsule's owner is
+   * mailed the note and a one-tap link to the screen (`notify: false` skips it); `onHandoff` gets the link first.
    */
-  async handoff(note: string, opts: { wait?: boolean; timeoutMs?: number; signal?: AbortSignal } = {}): Promise<HandbackResult> {
-    const st = await I.handoff(this.ctx.http, this.id, note);
-    if (opts.wait === false) return { handedBack: false, control: st };
-    return I.waitForHandback(this.ctx.http, this.id, opts);
+  handoff(note: string, opts: HandoffOptions = {}): Promise<HandbackResult> {
+    return I.handoffAndWait(this.ctx.http, this.id, note, opts);
   }
   /** Wait until a person hands the screen back (no-op when nobody holds it). */
   waitForHandback(opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<HandbackResult> {
     return I.waitForHandback(this.ctx.http, this.id, opts);
+  }
+  /**
+   * Ask the capsule's person a question with two to six fixed answers (FEAT-91) and by default wait for the tap (up
+   * to `timeoutMs`, 10 min). The owner is mailed a one-tap answer link that works on a phone; `onAsk` gets it first.
+   * Any capsule, with or without a screen.
+   */
+  ask(question: string, options: string[], opts: AskOptions = {}): Promise<AskStatus> {
+    return I.askAndWait(this.ctx.http, this.id, question, options, opts);
+  }
+  /** Wait for an ask's answer; it may come back still open at the timeout. */
+  waitForAnswer(askId: string, opts?: { timeoutMs?: number; signal?: AbortSignal }): Promise<AskStatus> {
+    return I.waitForAnswer(this.ctx.http, this.id, askId, opts);
+  }
+  /** Close an open ask without an answer. */
+  cancelAsk(askId: string): Promise<AskStatus> {
+    return I.cancelAsk(this.ctx.http, this.id, askId);
   }
   /** Show one line of narration on every live console of the capsule. */
   say(text: string): Promise<void> {
@@ -369,6 +414,27 @@ export class Capsule {
    */
   result(): Promise<RunResult> {
     return I.getResult(this.ctx.http, this.id);
+  }
+
+  /**
+   * What the run changed on the computer since it began: files, settings and packages (FEAT-85). Needs a launch with
+   * `receipt: true` (the default for Linux desktop runs where the server takes receipts). Live while the capsule
+   * runs; the receipt kept when it ended afterwards.
+   */
+  changes(): Promise<RunChanges> {
+    return I.getChanges(this.ctx.http, this.id);
+  }
+
+  /**
+   * Undo the run: put the computer back as it was before it. A fresh capsule from the same starting point (the
+   * template, or the snapshot it was restored from) and the same settings replaces this one, which is destroyed in
+   * the background with its recording and receipt kept. Returns the fresh capsule's handle (new id, new credentials);
+   * use it from here on. It cannot take back what the run did outside the computer. Not for persistent computers or
+   * capsules with volumes: take a checkpoint and `rollback()` instead.
+   */
+  async undo(opts: { idempotencyKey?: string; createTimeoutMs?: number } = {}): Promise<Capsule> {
+    const r = await I.undoRun(this.ctx.http, this.id, opts);
+    return new Capsule(this.ctx, { ...r.capsule, sessionId: r.sessionId, resultUrl: r.resultUrl });
   }
 
   /**

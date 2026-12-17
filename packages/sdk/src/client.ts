@@ -19,6 +19,7 @@ import { Skills } from "./resources/skills.js";
 import { Runs } from "./resources/runs.js";
 import { Inbox } from "./resources/inbox.js";
 import { Lessons } from "./resources/lessons.js";
+import { Webhooks } from "./resources/webhooks.js";
 import type { TeamSummary } from "./types.js";
 
 export interface CapsulateOptions {
@@ -81,6 +82,8 @@ export class Capsulate {
   readonly inbox: Inbox;
   /** Lessons (Phase SK): teaching sessions a skill is learned from. */
   readonly lessons: Lessons;
+  /** Webhooks (FEAT-91): where the team's events go, signed and retried. */
+  readonly webhooks: Webhooks;
 
   constructor(opts: CapsulateOptions = {}) {
     const apiKey = opts.apiKey ?? envGet("CAPSULATE_API_KEY");
@@ -123,6 +126,7 @@ export class Capsulate {
     this.runs = new Runs(ctx);
     this.inbox = new Inbox(ctx);
     this.lessons = new Lessons(ctx);
+    this.webhooks = new Webhooks(ctx);
   }
 
   /**

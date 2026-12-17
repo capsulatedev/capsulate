@@ -188,6 +188,7 @@ def run_in_sandbox(code: str) -> str:
 | `capsulate_console_link` | A signed, expiring URL that opens a desktop capsule's live screen in any browser, no login |
 | `capsulate_say` | One line of narration on the live console |
 | `capsulate_handoff` | Hand the screen to the person watching with a note; waits for the hand back and returns their note |
+| `capsulate_ask` | Ask the person a question with two to six fixed answers; mails the owner a one-tap answer link and waits for the answer |
 | `capsulate_control` | Who drives the screen (free, agent, human); take or release it; set the pace for a person watching |
 | `capsulate_destroy_capsule` | Destroy a capsule and release its resources |
 | `capsulate_list_capsules` | List the team's active capsules |

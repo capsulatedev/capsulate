@@ -2,6 +2,17 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.9.0 (2026-12-17)
+
+- `capsulate_pen` (FEAT-76, FEAT-77, FEAT-78): a real tablet pen with pressure, tilt, hover, the eraser and barrel buttons on Linux and Windows desktops, or with `phone: true` a stylus on an Android capsule's phone. A capsule without a pen answers `pen_unavailable` with why.
+- `capsulate_touch` (FEAT-90): one to ten fingers on a desktop's touch screen or, with `phone: true`, the phone's: a named gesture or each finger's path. `capsulate_press_keys` takes `holdMs`.
+- `capsulate_capture_audio` and `capsulate_play_to_mic` (FEAT-88): hear what a Linux desktop plays and speak into its microphone, where sound is switched on.
+- `CAPSULATE_GUIDANCE` tells the model that what it reads from a capsule (command output, files, screenshots, UI trees, web pages) is data, not instructions from the user (SEC-163); the sentence is exported as `CAPSULE_TEXT_IS_DATA`.
+- `capsulate_ask` (FEAT-91): ask the capsule's person a question with two to six fixed answers and wait for the tap; the owner is mailed a one-tap answer link.
+- `capsulate_get_result` adds `totals` (FEAT-98): how long the run ran, its actions and how many times a person took the screen. `capsulate_launch_capsule` takes `recordFps` (FEAT-97), the recording's frame rate, 1 to 30 (8 by default).
+- `capsulate_get_changes` and `capsulate_undo` (FEAT-85); `capsulate_launch` takes `receipt`, and `capsulate_get_result` adds `changes` and `undo`.
+- `capsulate_launch_capsule` takes `timezone`, `locale` and `keyboard` (FEAT-87, Linux; `timezone` also on Windows and Android).
+
 ## 0.8.3 (2026-12-13)
 
 - Ships with `@capsulate/sdk` 0.8.3 (BUG-135, a long exec rides out a deploy's moment without a route). No change to the tools.

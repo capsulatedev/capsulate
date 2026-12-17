@@ -54,10 +54,10 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.8.3",
+  userAgent: "capsulate-mcp/0.9.0",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.8.3" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.9.0" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}
@@ -173,6 +173,28 @@ server.registerTool(
         .boolean()
         .optional()
         .describe("Record the screen of a Linux desktop run from launch to the end, onto its result page. Omit for the server's default (on for desktops where the server records by default); false turns it off for this run."),
+      recordFps: z
+        .number()
+        .int()
+        .min(1)
+        .max(30)
+        .optional()
+        .describe("The recording's frame rate, 1 to 30 frames a second (8 by default). Use 30 when the motion matters: a pen stroke, a game, a scroll."),
+      receipt: z
+        .boolean()
+        .optional()
+        .describe("Take a receipt of what the run changes on the computer (Linux): capsulate_changes reads it, and the result page shows it. Omit for the server's default (on for desktops where the server takes receipts); false takes none."),
+      timezone: z.string().max(64).optional().describe("The computer's time zone, an IANA name such as Asia/Tehran or Europe/Istanbul (Linux, Windows, Android)"),
+      locale: z
+        .string()
+        .max(16)
+        .optional()
+        .describe("The computer's language and formats as a language and a country, such as fa_IR, tr_TR or ja_JP (Linux; a desktop's session starts in it)"),
+      keyboard: z
+        .string()
+        .max(48)
+        .optional()
+        .describe("The desktop's keyboard layout as XKB names it, such as ir, tr or de(nodeadkeys) (Linux desktops). capsulate_type writes any script whatever the layout."),
       wait: z.boolean().optional().describe("Wait until ACTIVE (default true)"),
     },
   },
@@ -192,11 +214,17 @@ server.registerTool(
         persistent: args.persistent || undefined,
         idleMinutes: args.idleMinutes,
         record: args.record,
+        recordFps: args.recordFps,
+        receipt: args.receipt,
+        timezone: args.timezone,
+        locale: args.locale,
+        keyboard: args.keyboard,
       };
       const c = args.wait === false ? await cap.capsules.create(opts) : await cap.capsules.launch(opts);
       const out: Record<string, unknown> = { sessionId: c.id, status: c.status, template: c.data.templateId, size: c.data.size, region: c.data.region };
       if (c.data.egress) out.egress = c.data.egress;
       if (c.data.recorded) out.recorded = true;
+      if (c.data.receipt) out.receipt = true;
       if (c.data.resultUrl) out.resultUrl = c.data.resultUrl;
       if (c.data.persistent) {
         out.persistent = true;
@@ -253,7 +281,7 @@ server.registerTool(
   {
     title: "Get a run's result",
     description:
-      "The result of a run on a capsule: each step with its check (every run_actions step's expect, and the check steps of skill runs), the verdict (passed, failed or none), its recordings and its skill runs, plus resultUrl, the page a person opens to see it. Works while the capsule runs and after it was destroyed, as long as its recordings are kept. Use it to report what you did and whether it held.",
+      "The result of a run on a capsule: each step with its check (every run_actions step's expect, and the check steps of skill runs), the verdict (passed, failed or none), its totals (how long it ran, how many actions, how many times a person took the screen; the whole run, past the 2,000 steps the trace keeps), its recordings and its skill runs, plus resultUrl, the page a person opens to see it. Works while the capsule runs and after it was destroyed, as long as its recordings are kept. Use it to report what you did and whether it held.",
     inputSchema: { sessionId: z.string() },
   },
   async (args) => {
@@ -265,6 +293,7 @@ server.registerTool(
         active: r.active,
         status: r.status,
         checks: r.checks,
+        ...(r.totals ? { totals: r.totals } : {}),
         recorded: r.recorded,
         steps: r.steps.length,
         stepsFrom: r.stepsFrom,
@@ -275,7 +304,44 @@ server.registerTool(
           .map((s) => ({ step: s.i, do: s.do, check: s.check!.do })),
         recordings: r.recordings.map((x) => ({ id: x.id, kind: x.kind, bytes: x.bytes, expiresAt: x.expiresAt })),
         runs: (r.runs ?? []).map((x) => ({ runId: x.runId, status: x.status })),
+        ...(r.changes ? { changes: r.changes.counts } : r.receipt ? { changes: "live: call capsulate_changes" } : {}),
+        ...(r.undo ? { undo: r.undo } : {}),
       });
+    } catch (e) {
+      return err(e);
+    }
+  },
+);
+
+server.registerTool(
+  "capsulate_changes",
+  {
+    title: "What a run changed",
+    description:
+      "The receipt of a run: the files, settings and packages that changed on the computer since it began, read from inside it (/etc, the home folders, /opt, /srv, /usr/local, /var/www, and apt, Python and global npm packages). A folder of many changes (node_modules, a git repository, a browser profile) is one line with its number of files. Needs a launch with a receipt (receipt: true, or the server's default for desktops). Works while the capsule runs and after it ended. Use it to check and report what you changed before you hand the work back.",
+    inputSchema: { sessionId: z.string() },
+  },
+  async (args) => {
+    try {
+      return ok(await cap.capsules.changes(args.sessionId));
+    } catch (e) {
+      return err(e);
+    }
+  },
+);
+
+server.registerTool(
+  "capsulate_undo",
+  {
+    title: "Undo a run",
+    description:
+      "Put the computer back as it was before the run: a fresh capsule from the same starting point (template or snapshot) with the same settings replaces this one, which is destroyed with its recording and receipt kept. Returns the fresh capsule's sessionId: use it from here on. It cannot take back what the run did outside the computer (messages sent, forms submitted). Not for persistent computers or capsules with volumes. Ask the person before you undo their work.",
+    inputSchema: { sessionId: z.string() },
+  },
+  async (args) => {
+    try {
+      const c = await cap.capsules.undo(args.sessionId);
+      return ok({ undone: args.sessionId, sessionId: c.id, status: c.status, resultUrl: c.data.resultUrl, login: LOGIN_NOTE });
     } catch (e) {
       return err(e);
     }
@@ -518,20 +584,23 @@ server.registerTool(
   {
     title: "Press keys",
     description:
-      "Press keys in a desktop capsule, in order. Each entry is one key or a '+'-joined chord (xdotool names): ['ctrl+c'] copies, ['ctrl+l', 'Return'] focuses then submits, ['alt+F4'] closes a window. A bare modifier followed by a key is joined into a chord, so ['ctrl','v'] also pastes.",
+      "Press keys in a desktop capsule, in order. Each entry is one key or a '+'-joined chord (xdotool names): ['ctrl+c'] copies, ['ctrl+l', 'Return'] focuses then submits, ['alt+F4'] closes a window. A bare modifier followed by a key is joined into a chord, so ['ctrl','v'] also pastes. holdMs holds each key or chord down that long before releasing it (a game's movement key, a key that repeats while held; Linux and Windows desktops).",
     inputSchema: {
       sessionId: z.string(),
       keys: z.array(z.string()).describe("Keys or chords, e.g. ['ctrl+s'] or ['Escape']"),
+      holdMs: z.number().int().min(0).max(10000).optional().describe("Hold each key this long, in ms"),
       ...shotSchema,
     },
   },
   async (args) => {
     try {
       const r = await cap.capsules.key(args.sessionId, args.keys, {
+        ...(args.holdMs ? { holdMs: args.holdMs } : {}),
         screenshot: args.screenshot,
         screenshotDelayMs: args.screenshotDelayMs,
       });
-      return withShot(r, `pressed ${args.keys.join(", then ")}`);
+      const held = args.holdMs ? ` (each held ${args.holdMs} ms)` : "";
+      return withShot(r, `pressed ${args.keys.join(", then ")}${held}`);
     } catch (e) {
       return err(e);
     }

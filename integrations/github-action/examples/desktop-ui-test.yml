@@ -1,0 +1,27 @@
+# Example: run a pull request's UI test on a real Linux desktop in an isolated Capsulate capsule,
+# keep the screen recording as a workflow artifact, and comment the result on the PR.
+# Copy to .github/workflows/ in your repo and point ui-test.sh at your own test.
+name: UI test on a Capsulate desktop
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  ui-test:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - id: cap
+        uses: capsulatedev/run-action@v1
+        with:
+          api-key: ${{ secrets.CAPSULATE_API_KEY }}
+          template: ubuntu-22.04-desktop
+          run: |
+            git clone "$REPO_URL" app && cd app && git checkout "$REPO_SHA"
+            ./scripts/ui-test.sh
+      - if: always() && steps.cap.outputs.video != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: capsulate-video
+          path: ${{ steps.cap.outputs.video }}

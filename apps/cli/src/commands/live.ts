@@ -145,16 +145,54 @@ export function registerLive(program: Command): void {
     .description("Hand the screen to the person watching, with a note, and wait for it back")
     .option("--timeout <seconds>", "How long to wait (default 600)", (v) => parseInt(v, 10))
     .option("--no-wait", "Hand over and return at once")
+    .option("--no-notify", "Do not mail the capsule's owner the note and the link")
     .action((id: string, note: string[], _o, command: Command) =>
       withClient(command, async (client) => {
-        const o = command.opts<{ timeout?: number; wait?: boolean }>();
+        const o = command.opts<{ timeout?: number; wait?: boolean; notify?: boolean }>();
         const text = note.join(" ");
-        if (o.wait !== false) info("Waiting for the person to press Done, hand back...");
-        const r = await client.capsules.handoff(id, text, { wait: o.wait !== false, timeoutMs: (o.timeout ?? 600) * 1000 });
+        const r = await client.capsules.handoff(id, text, {
+          wait: o.wait !== false,
+          timeoutMs: (o.timeout ?? 600) * 1000,
+          notify: o.notify !== false,
+          onHandoff: (h) => {
+            if (h.link) info(`Link for the person (30 minutes, works on a phone): ${h.link}`);
+            if (h.emailed) info("The capsule's owner is being mailed the note and the link.");
+            if (o.wait !== false) info("Waiting for the person to press Done, hand back...");
+          },
+        });
         result(r, (d: any) =>
           o.wait === false ? `✓ handed over: ${text}` : d.handedBack ? `✓ handed back${d.note ? `: ${d.note}` : ""}` : "still held by the person (timed out)",
         );
         if (o.wait !== false && !r.handedBack) process.exitCode = 2;
+      }),
+    );
+
+  program
+    .command("ask <id> <question...>")
+    .description("Ask the capsule's person a question with fixed answers and wait for the tap (any capsule)")
+    .option("-o, --option <answer>", "One answer; give 2 to 6", (v: string, all: string[]) => [...all, v], [] as string[])
+    .option("--timeout <seconds>", "How long to wait (default 600)", (v) => parseInt(v, 10))
+    .option("--ttl <seconds>", "How long the question stays open (default 3600, at most 86400)", (v) => parseInt(v, 10))
+    .option("--no-wait", "Ask and return at once")
+    .option("--no-notify", "Do not mail the capsule's owner the question and the answer link")
+    .action((id: string, question: string[], _o, command: Command) =>
+      withClient(command, async (client) => {
+        const o = command.opts<{ option: string[]; timeout?: number; ttl?: number; wait?: boolean; notify?: boolean }>();
+        const r = await client.capsules.ask(id, question.join(" "), o.option, {
+          wait: o.wait !== false,
+          timeoutMs: (o.timeout ?? 600) * 1000,
+          ttlSec: o.ttl,
+          notify: o.notify !== false,
+          onAsk: (a) => {
+            if (a.link) info(`Answer link (works on a phone): ${a.link}`);
+            if (a.emailed) info("The capsule's owner is being mailed the question and the link.");
+            if (o.wait !== false) info("Waiting for the answer...");
+          },
+        });
+        result(r, (d: any) =>
+          d.status === "answered" ? `✓ ${d.answer}` : d.status === "open" ? `asked (${d.askId}), no answer yet` : `the question was ${d.status}`,
+        );
+        if (o.wait !== false && r.status !== "answered") process.exitCode = 2;
       }),
     );
 

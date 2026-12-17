@@ -54,7 +54,46 @@ test("a run with no checks and no steps says so", () => {
   assert.doesNotMatch(out, /Recordings:/);
 });
 
+test("the whole run counted: duration, actions and takeovers (FEAT-98)", () => {
+  const out = renderResult({ ...base, totals: { durationMs: 2_460_000, actions: 2500, takeovers: 2 } });
+  assert.match(out, /result https:\/\/capsulate\.dev\/results\/sess-1\n {2}ran 41 min · 2,500 actions · a person took the screen 2 times\n/);
+  assert.match(renderResult({ ...base, totals: { durationMs: 42_000, actions: 1, takeovers: 1, partial: true } }), /ran 42 s · 1 action · a person took the screen once \(counts may miss steps\)/);
+  assert.match(renderResult({ ...base, totals: { durationMs: 5_400_000, actions: 0, takeovers: 0 } }), /ran 1 h 30 min · 0 actions · no person took the screen/);
+  assert.doesNotMatch(renderResult(base), /ran /);
+});
+
 test("every check held", () => {
   assert.match(renderResult({ ...base, checks: { total: 4, passed: 4, failed: 0, verdict: "passed" } }), /^✓ All 4 checks held/);
   assert.match(renderResult({ ...base, checks: { total: 1, passed: 1, failed: 0, verdict: "passed" } }), /^✓ The check held/);
+});
+
+// FEAT-85: the receipt and the undo on `cap result`, and `cap changes`.
+test("a receipt lists what changed, folders with their number of files", async () => {
+  const { renderChanges } = await import("./commands/computeruse.js");
+  const out = renderChanges({
+    since: "2026-12-15T10:00:00Z",
+    at: "2026-12-15T10:05:00Z",
+    final: false,
+    files: [
+      { path: "/home/ubuntu/app/node_modules", change: "added", files: 1204 },
+      { path: "/home/ubuntu/old.txt", change: "removed" },
+    ],
+    settings: [{ path: "/etc/hosts", change: "changed" }],
+    packages: [{ name: "jq", kind: "apt", change: "upgraded", version: "1.7", from: "1.6" }],
+    counts: { files: 2, settings: 1, packages: 1 },
+  });
+  assert.match(out, /^What changed so far \(2 files, 1 settings, 1 packages\):/);
+  assert.match(out, /\+ \/home\/ubuntu\/app\/node_modules {2}\(1204 files\)/);
+  assert.match(out, /- \/home\/ubuntu\/old\.txt/);
+  assert.match(out, /~ \/etc\/hosts/);
+  assert.match(out, /\^ apt jq 1\.6 -> 1\.7/);
+});
+
+test("the result says how to undo, and where an undone run went", () => {
+  const live = renderResult({ ...base, active: true, receipt: true, undo: { available: true } });
+  assert.match(live, /What changed: cap changes sess-1/);
+  assert.match(live, /cap undo sess-1 puts the computer back/);
+  const undone = renderResult({ ...base, undo: { available: false, to: "sess-2" } });
+  assert.match(undone, /Undone: the computer continues as sess-2/);
+  assert.doesNotMatch(undone, /cap undo/);
 });

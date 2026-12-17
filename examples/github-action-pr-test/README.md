@@ -24,13 +24,15 @@ The action is `capsulatedev/run-action@v1`. Its inputs:
 | `api-key` | required | The key, from a repository secret |
 | `run` | required | Shell commands to run inside the capsule. `REPO_URL` and `REPO_SHA` are set for you |
 | `template` | `ubuntu-22.04-headless` | Template or OS to launch |
-| `size` | `2c4g` | Resource size |
+| `size` | `1c2g` | Resource size. `1c2g` runs on every plan; larger sizes need a paid plan |
+| `timeout-minutes` | `30` | How long the command may run, 1 to 1440 (the capsule's own limit still applies: 60 minutes on Free) |
 | `base-url` | `https://api.capsulate.dev` | API origin |
 | `team-id` | resolved from the key | Team id |
 | `comment` | `true` | Post the result as a PR comment |
 | `github-token` | `github.token` | Token used for that comment |
 
-It sets two outputs, `exit-code` and `session-id`, so later steps can branch on the result.
+It sets two outputs, `exit-code` (124 when the command ran past `timeout-minutes`) and `session-id`, so
+later steps can branch on the result. The command's output streams into the job log while it runs.
 
 ## Expected time
 
@@ -40,14 +42,14 @@ the step even when the tests fail.
 
 ## Expected cost
 
-The workflow's default size is `2c4g` (Standard), 16 credits an hour. A 3-minute test run:
+The workflow's size is `1c2g`, 8 credits an hour. A 3-minute test run:
 
 ```
-16 credits/hour x 3 minutes alive = 0.8 credits = 0.008 USD per pull request run
+8 credits/hour x 3 minutes alive = 0.4 credits = 0.004 USD per pull request run
 ```
 
-At 50 runs a month that is 40 credits, or 0.40 USD. Dropping to `size: 1c2g` halves it to 8
-credits an hour if your suite fits in 2 GB of RAM.
+At 50 runs a month that is 20 credits, or 0.20 USD. A paid plan can raise it to `size: 2c4g`
+(16 credits an hour) if the suite needs more than 2 GB of RAM.
 
 Remember the free tier allows one capsule at a time, so two pull requests building at once will
 have the second one answer `403` with code `policy_denied`. Ask for a higher concurrency limit

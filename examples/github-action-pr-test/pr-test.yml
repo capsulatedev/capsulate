@@ -17,7 +17,7 @@ jobs:
         with:
           api-key: ${{ secrets.CAPSULATE_API_KEY }}
           template: ubuntu-22.04-headless
-          size: 2c4g
+          size: 1c2g
           run: |
             git clone "$REPO_URL" repo && cd repo && git checkout "$REPO_SHA"
             if   [ -f package.json ];      then npm ci && npm test;

@@ -31,3 +31,7 @@ export { Skills } from "./resources/skills.js";
 export { Runs } from "./resources/runs.js";
 export { Inbox } from "./resources/inbox.js";
 export { Lessons } from "./resources/lessons.js";
+export { Webhooks } from "./resources/webhooks.js";
+export type { CreateWebhookOptions } from "./resources/webhooks.js";
+export { verifyWebhook, WebhookVerificationError } from "./webhook.js";
+export type { WebhookHeaders, VerifyWebhookOptions } from "./webhook.js";

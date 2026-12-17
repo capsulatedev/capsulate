@@ -4,7 +4,7 @@
 
 import { z } from "zod";
 import type { BrowserSnapshot, RunActionsResult, RunStepResult } from "@capsulate/sdk";
-import type { ToolKit } from "./tools-live.js";
+import { penSummary, touchSummary, type ToolKit } from "./tools-live.js";
 import { outline } from "./tools-browser.js";
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -85,6 +85,10 @@ function detail(s: RunStepResult): string {
       return String(r.detail ?? "");
     case "pixel":
       return `${r.color} at ${r.x}, ${r.y}`;
+    case "pen":
+      return penSummary(r);
+    case "touch":
+      return touchSummary(r);
     case "menus":
       return "\n" + menusText(r);
     case "screenshot":
@@ -191,7 +195,7 @@ export function registerActionTools(t: ToolKit) {
       description: [
         "Run a list of steps on a desktop capsule in ONE call, back to back; the run stops at the first step that fails. Prefer it over one call per step whenever you know what comes next.",
         "Each step is {do: verb, ...that verb's fields}:",
-        "screen: click {x, y, button?, count?}, type {text}, key {keys: ['ctrl+s']}, move {x, y}, scroll {x, y, dx, dy}, drag {x1, y1, x2, y2, button?} or {path: [[x, y], ...], smooth?, closed?, stepMs?, button?} (a stroke through the points), screenshot {format?, scale?, x?, y?, w?, h?}, ui_tree, find_element {selector}, wait_element {selector, timeoutMs}, clipboard, clipboard_set {text}, windows, window_focus {title}, ocr;",
+        "screen: click {x, y, button?, count?}, type {text}, key {keys: ['ctrl+s'], holdMs?}, move {x, y}, scroll {x, y, dx, dy}, drag {x1, y1, x2, y2, button?} or {path: [[x, y], ...], smooth?, closed?, stepMs?, button?} (a stroke through the points), pen {path, pressure?, taper?, tiltX?, tool?, ...} or {samples} (the tablet pen, as capsulate_pen), touch {gesture, x, y, ...} or {contacts} (the touch screen, as capsulate_touch), screenshot {format?, scale?, x?, y?, w?, h?}, ui_tree, find_element {selector}, wait_element {selector, timeoutMs}, clipboard, clipboard_set {text}, windows, window_focus {title}, ocr;",
         "without coordinates: element {action, selector, value?, window?} (action set_value, clear, toggle, expand, collapse, invoke, select, focus or scroll_into_view), window {action, title | id, x?, y?, w?, h?} (minimize, maximize, restore, close, move, resize), open {target, kind?, waitMs?}, wait_for {condition, selector?, window?, text?, timeoutMs?, stableMs?} (present, absent, enabled, text, window, screen_stable; a wait that ends unmet fails the step), screen (its size, the pointer, the active window);",
         "browser: browser_open {url}, browser_navigate {url}, browser_snapshot, browser_click {ref | text | selector}, browser_fill {ref, value, submit?}, browser_select {ref, option}, browser_press {keys}, browser_scroll {dy}, browser_wait {text | ref, state?}, browser_text, browser_eval {expression}, browser_screenshot;",
         "commands and files: exec {cmd: [...], cwd?, timeoutSec?}, write_file {path, content}, read_file {path, maxBytes?} (a text file comes back as text); they also run while a person holds the screen;",

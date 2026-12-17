@@ -22,9 +22,30 @@ export class TeamRecordings {
     return this.ctx.http.delete<void>(`/recordings/${enc(recordingId)}`);
   }
 
-  /** Whether desktop runs record by default, and how many days a run's recordings are kept. */
-  policy(): Promise<RecordingPolicy> {
-    return this.ctx.http.get<RecordingPolicy>(`/recordings/policy`);
+  /**
+   * Whether desktop runs record by default, and how many days a run's recordings are kept. With a team, what
+   * applies to that team: its own switch over the platform's default.
+   */
+  policy(teamId?: string): Promise<RecordingPolicy> {
+    return this.ctx.http.get<RecordingPolicy>(`/recordings/policy`, teamId ? { query: { teamId } } : undefined);
+  }
+
+  /** The team's own switch for recording its desktop runs: true, false, or null to follow the platform's default. */
+  async teamSwitch(teamId?: string): Promise<boolean | null> {
+    const tid = await this.ctx.resolveTeamId(teamId);
+    const r = await this.ctx.http.get<{ recordRuns?: boolean | null }>(`/teams/${enc(tid)}/recording`);
+    return typeof r?.recordRuns === "boolean" ? r.recordRuns : null;
+  }
+
+  /**
+   * Set the team's switch (owners and admins; an API key needs the admin scope): true records the team's desktop runs
+   * when the launch leaves out `record`, false does not, null follows the platform's default. A launch's own
+   * `record` still wins.
+   */
+  async setTeamSwitch(recordRuns: boolean | null, teamId?: string): Promise<boolean | null> {
+    const tid = await this.ctx.resolveTeamId(teamId);
+    const r = await this.ctx.http.put<{ recordRuns?: boolean | null }>(`/teams/${enc(tid)}/recording`, { recordRuns });
+    return typeof r?.recordRuns === "boolean" ? r.recordRuns : null;
   }
 }
 
@@ -37,9 +58,10 @@ export class Recordings {
     return res.recordings ?? [];
   }
 
-  /** Start an on-demand desktop recording. */
-  start(sessionId: string): Promise<RecordingStatus> {
-    return this.http.post<RecordingStatus>(`/sessions/${enc(sessionId)}/recordings/start`);
+  /** Start an on-demand desktop recording, at `fps` frames a second (1 to 30; left out, the launch's `recordFps`, else 8). */
+  start(sessionId: string, opts: { fps?: number } = {}): Promise<RecordingStatus> {
+    const body = opts.fps !== undefined ? { fps: opts.fps } : undefined;
+    return this.http.post<RecordingStatus>(`/sessions/${enc(sessionId)}/recordings/start`, body);
   }
 
   /** Stop the active recording; returns the saved Recording (or a "nothing captured" marker). */

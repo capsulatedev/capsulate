@@ -23,7 +23,7 @@ const enc = encodeURIComponent;
 
 /**
  * One step. `do` names the verb and the other fields are that verb's own body:
- * - the computer-use verbs by endpoint: screenshot, click, type, key, move, scroll, drag, ui_tree, find_element,
+ * - the computer-use verbs by endpoint: screenshot, click, type, key, move, scroll, drag, pen, touch, ui_tree, find_element,
  *   wait_element, clipboard (read), clipboard_set, windows (list), window_focus, ocr;
  * - the complete toolset (LCU M2.6): element ({action, selector, value?}: set_value, toggle, expand, invoke,
  *   select, ...), window ({action, title | id}: minimize, maximize, move, ...), open ({target, waitMs?}),

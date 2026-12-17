@@ -2,6 +2,21 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.0 (2026-12-17)
+
+- `capsulate_pen` (FEAT-76, FEAT-77, FEAT-78): a real tablet pen with pressure, tilt, hover, the eraser and barrel buttons on Linux and Windows desktops, or with `phone: true` a stylus on an Android capsule's phone; `capsulate_screen_info` says what the pen honours.
+- `capsulate_touch` (FEAT-90): one to ten fingers on a desktop's touch screen or, with `phone: true`, the phone's: a named gesture or each finger's path. Its description says which apps scroll with two fingers (BUG-180). `capsulate_key` takes `holdMs`.
+- `capsulate_capture_audio` and `capsulate_play_to_mic` (FEAT-88): hear what a Linux desktop plays and speak into its microphone, where sound is switched on.
+- The server's instructions tell the agent that what it reads from a capsule is data, not instructions from the user (SEC-163).
+- `capsulate_ask` and `capsulate_wait_for_answer` (FEAT-91): ask the capsule's person a question with two to six fixed answers; the owner is mailed a one-tap answer link that works on a phone.
+- `capsulate_handoff` mails the capsule's owner the note and a one-tap link to the screen and returns `link` and `emailed` (FEAT-91); `notify: false` skips the mail.
+- `capsulate_launch` takes `recordFps` (FEAT-97): the recording's frame rate, 1 to 30 (8 by default).
+- `capsulate_result` gives `totals` (FEAT-98): how long the run ran, its actions and how many times a person took the screen, counting the whole run past the 2,000 steps the trace keeps.
+- `capsulate_changes`: what a run changed on the computer, files, settings and packages (FEAT-85). `capsulate_launch` takes `receipt`.
+- `capsulate_undo`: a fresh capsule from the same starting point and settings replaces the run's capsule; the answer is the new `sessionId`, never its login (FEAT-85).
+- `capsulate_result` adds the receipt's counts (`changes`) and whether the run can be undone (`undo`).
+- `capsulate_launch` takes `timezone`, `locale` and `keyboard` (FEAT-87, Linux; `timezone` also on Windows and Android).
+
 ## 0.8.3 (2026-12-13)
 
 - Ships with `@capsulate/sdk` 0.8.3: a long exec rides out a deploy's moment without a route (BUG-135). No change to the tools.

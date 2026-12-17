@@ -54,6 +54,33 @@ export interface CreateCapsuleOptions {
    * Windows capsules are not recorded.
    */
   record?: boolean;
+  /**
+   * The recording's frame rate, 1 to 30 frames a second (8 when left out), also for recordings started later without
+   * their own fps. 30 plays a pen stroke, a game or a scroll smoothly; a recording at 30 takes up to about four times
+   * the CPU of one at 8 and, with fast motion, more space.
+   */
+  recordFps?: number;
+  /**
+   * Take a receipt of what the run changes on the computer (Linux capsules): `capsule.changes()` reads it, and the
+   * result page shows it. Leave it out to follow the server's default (on for Linux desktop runs when
+   * `cap.recordings.policy()` says `receipts`); `false` takes none.
+   */
+  receipt?: boolean;
+  /**
+   * The computer's time zone, as an IANA name (`"Asia/Tehran"`, `"Europe/Istanbul"`). Linux, Windows (as its
+   * Windows time zone) and Android (the phone too); set before `onStart` runs.
+   */
+  timezone?: string;
+  /**
+   * The computer's language and formats, as a language and a country (`"fa_IR"`, `"tr_TR"`, `"ja_JP"`; `"fa-IR"`
+   * works too; always UTF-8). Linux capsules: commands get it as `LANG`, and a desktop's session starts again in it.
+   */
+  locale?: string;
+  /**
+   * The desktop's keyboard layout as XKB names it (`"ir"`, `"tr"`, `"de(nodeadkeys)"`): what your own console and
+   * the applications read keys as. Typing (`capsule.type()`) writes any script whatever the layout. Linux desktops.
+   */
+  keyboard?: string;
   /** Your own SSH public key (desktop/headless); a password/key is generated otherwise. */
   ephemeralPublicKey?: string;
   /**
@@ -165,6 +192,8 @@ export interface Capsule {
   resultUrl?: string;
   /** The launch records the screen (see {@link CreateCapsuleOptions.record}). */
   recorded?: boolean;
+  /** The launch takes a receipt of what the run changes (see {@link CreateCapsuleOptions.receipt}). */
+  receipt?: boolean;
   createdAt?: string;
   expiresAt?: string;
   [key: string]: unknown;
@@ -282,6 +311,241 @@ export interface StrokeOptions extends ScreenshotAfterOptions {
   closed?: boolean;
   stepMs?: number;
   button?: MouseButton;
+}
+
+// ── the pen (FEAT-76) ──
+
+/**
+ * One sample of a pen stroke. Any field may be left out and keeps the previous sample's value (the first sample
+ * starts touching, at pressure 0.5 when it touches, upright, at height 0.3 when it hovers); `t` is milliseconds from
+ * the stroke's start (left out: one step at 200 samples a second after the previous one).
+ */
+export interface PenSample {
+  x?: number;
+  y?: number;
+  t?: number;
+  /** The tip touches the screen; false is a hover, the pen in range above it. */
+  contact?: boolean;
+  /** 0 to 1. */
+  pressure?: number;
+  /** Degrees, -90 to 90: x leans the top of the pen right, y towards the person. Or altitude and azimuth. */
+  tiltX?: number;
+  tiltY?: number;
+  /** 0 to 90, 90 upright. */
+  altitude?: number;
+  /** 0 to 360, 0 to the right, clockwise. */
+  azimuth?: number;
+  /** The barrel's twist, degrees 0 to 360. */
+  rotation?: number;
+  /** The airbrush wheel, -1 to 1. */
+  wheel?: number;
+  /** A hover's height, 0 (touching) to 1 (the edge of range). */
+  distance?: number;
+  /** Barrel buttons held at this sample (1, 2); [] releases them. */
+  buttons?: number[];
+}
+
+/** A value along a helper stroke's path: one number, or numbers spread evenly from its start to its end. */
+export type PenCurve = number | number[];
+
+/**
+ * A pen stroke (FEAT-76): give `samples` (a stroke you stored, on their times), or a `path` and a profile and the
+ * server samples it. One point is a tap (or a long press with `holdMs`, or a barrel button click with `hover` and
+ * `buttons`); `hover` moves the pen above the screen; `tool: "eraser"` turns the pen over.
+ */
+export interface PenOptions extends ScreenshotAfterOptions {
+  tool?: "pen" | "eraser";
+  samples?: PenSample[];
+  /** [x, y] points, sub-pixel. */
+  path?: Array<[number, number]>;
+  smooth?: boolean;
+  closed?: boolean;
+  hover?: boolean;
+  pressure?: PenCurve;
+  /** Pressure ramps up over the first `in` and down over the last `out` of the path (0 to 0.5 each). */
+  taper?: { in?: number; out?: number };
+  tiltX?: PenCurve;
+  tiltY?: PenCurve;
+  altitude?: PenCurve;
+  azimuth?: PenCurve;
+  rotation?: PenCurve;
+  wheel?: PenCurve;
+  distance?: number;
+  buttons?: number[];
+  /** Pixels a second along the path (default 600, slower on a watched pace), or `durationMs` for the whole stroke. */
+  speed?: number;
+  durationMs?: number;
+  /** Samples a second the helper builds, 30 to 500 (default 200). */
+  rate?: number;
+  /** Keep the pen still at the end this long before it lifts (a tap: 60 ms by default). */
+  holdMs?: number;
+  /** Leave the pen hovering over the last point after the stroke instead of out of range. */
+  stay?: boolean;
+}
+
+export type PenSupport = "full" | "reduced" | "none";
+
+/** What a capsule's pen honours (screen info's `pen`). */
+export interface PenCaps {
+  available: boolean;
+  /** Why there is no pen, when there is none. */
+  reason?: string;
+  /** position, pressure, tilt, rotation, wheel, hover, distance, eraser, buttons, timing. */
+  properties?: Record<string, PenSupport>;
+  pressureLevels?: number;
+  tiltMaxDeg?: number;
+  buttons?: number;
+  maxRate?: number;
+  notes?: string[];
+}
+
+/** One sample of a touch contact: where the finger is at `t` ms from the touch's start. */
+export interface TouchSample {
+  t?: number;
+  x: number;
+  y: number;
+}
+
+/** One finger: it lands at the first point, follows the path and lifts at the end. */
+export interface TouchContact {
+  /** The finger's points, `[x, y]`, sub-pixel; one point is a finger that stays (a tap, or `holdMs` for longer). */
+  path?: Array<[number, number]>;
+  /** A curve through the points instead of straight lines. */
+  smooth?: boolean;
+  /** Or the samples with their own times. */
+  samples?: TouchSample[];
+  /** When the finger lands, ms from the touch's start. */
+  startMs?: number;
+  /** The finger's time along its path (default from `speed`). */
+  durationMs?: number;
+  /** Keep the finger still at the end this long before it lifts. */
+  holdMs?: number;
+}
+
+/** A gesture the server builds around `x`, `y`. */
+export type TouchGesture = 'tap' | 'double_tap' | 'long_press' | 'swipe' | 'pinch' | 'rotate';
+
+/**
+ * A touch (FEAT-90): a gesture the server builds, or the fingers themselves (`contacts`), up to 10 at once.
+ *
+ *   { gesture: 'pinch', x: 640, y: 400, scale: 2 }               // two fingers spread: zoom in
+ *   { gesture: 'swipe', x: 640, y: 600, dy: -300, fingers: 2 }   // scrolls in Chrome; most apps scroll with one finger
+ *   { gesture: 'rotate', x: 640, y: 400, degrees: 90 }
+ */
+export interface TouchOptions extends ScreenshotAfterOptions {
+  gesture?: TouchGesture;
+  x?: number;
+  y?: number;
+  /** Fingers side by side for a tap, double tap, long press or swipe (default 1). */
+  fingers?: number;
+  /** A swipe's distance. */
+  dx?: number;
+  dy?: number;
+  /** A pinch's end spread over its start spread: above 1 zooms in, below 1 zooms out. */
+  scale?: number;
+  /** A rotation's turn in degrees, clockwise on the screen. */
+  degrees?: number;
+  /** The distance between a pinch's or rotation's fingers at the start (default 200 px), and the line's angle. */
+  spread?: number;
+  angle?: number;
+  /** The fingers themselves, instead of a gesture. */
+  contacts?: TouchContact[];
+  /** Pixels a second a finger moves (default 1000), or a built gesture's time; samples a second (default 120). */
+  speed?: number;
+  durationMs?: number;
+  rate?: number;
+  /** A tap's touch, a long press's length (default 800), or a pause at a swipe's end (no fling). */
+  holdMs?: number;
+}
+
+/** The answer to a touch: how many fingers landed and how many samples were replayed, over durationMs. */
+export interface TouchResult {
+  ok: boolean;
+  contacts: number;
+  samples: number;
+  durationMs: number;
+  screenshot?: ScreenshotResult;
+}
+
+/** Whether the capsule has a touch screen, and how many fingers it tracks (screen info's `touch`). */
+export interface TouchCaps {
+  available: boolean;
+  reason?: string;
+  maxFingers?: number;
+  maxRate?: number;
+  notes?: string[];
+}
+
+/**
+ * A capture of what the capsule's speaker plays (FEAT-88; Linux desktops from ubuntu-22.04-desktop 2.4.0).
+ * `from: "next"` (default) records the next `seconds` and answers after them; `from: "last"` returns the seconds just
+ * before the call from what the capsule kept since its first sound call (at most 30 s, at 16 kHz).
+ */
+export interface AudioCaptureOptions {
+  /** 0.1 to 30 (16 at 48 kHz, 17.4 at 44.1 kHz). */
+  seconds: number;
+  from?: "next" | "last";
+  /** Hz: 8000, 16000 (default), 24000, 44100 or 48000; "last" is 16000 only. */
+  rate?: 8000 | 16000 | 24000 | 44100 | 48000;
+}
+
+/** A capture: a mono 16-bit WAV (base64 in `audio`; `bytes` decodes it) and how loud it is. */
+export interface AudioCaptureResult {
+  ok: boolean;
+  format: "wav";
+  rate: number;
+  channels: number;
+  from: "next" | "last";
+  durationMs: number;
+  /** How long the capsule had kept sound for "last" (a "last" capture is shorter than asked when it kept less). */
+  listeningMs?: number;
+  /** Loudness in dBFS: 0 is full scale, -100 the floor. */
+  peakDb: number;
+  rmsDb: number;
+  /** The peak is under -50 dBFS. */
+  silent: boolean;
+  /** The WAV file, base64. */
+  audio?: string;
+  /** The WAV file's bytes (added by the SDK). */
+  bytes?: Uint8Array;
+}
+
+/** Options of a sound played into the capsule's microphone. */
+export interface PlayToMicOptions {
+  /** true (default) answers after the sound has played; false answers once it starts. */
+  wait?: boolean;
+}
+
+/** The answer to a sound played into the microphone. */
+export interface PlayToMicResult {
+  ok: boolean;
+  durationMs: number;
+  waited: boolean;
+}
+
+/** Whether the capsule has sound: a speaker to capture and a microphone to play into (screen info's `audio`). */
+export interface AudioCaps {
+  available: boolean;
+  reason?: string;
+  /** The capsule keeps sound for "last" now. */
+  listening?: boolean;
+  rates?: number[];
+  notes?: string[];
+}
+
+/** Key options: hold each key or chord down for `holdMs` before it is released (FEAT-90; Linux and Windows desktops). */
+export interface KeyOptions extends ScreenshotAfterOptions {
+  holdMs?: number;
+}
+
+/** The answer to a pen stroke: what was replayed, and the stroke's properties this system dropped or took coarser. */
+export interface PenResult {
+  ok: boolean;
+  samples: number;
+  durationMs: number;
+  ignored?: string[];
+  reduced?: string[];
+  screenshot?: ScreenshotResult;
 }
 
 // ── deep computer-use (Phase CU): structured introspection + rich primitives ──
@@ -463,6 +727,12 @@ export interface ScreenInfoResult {
   height: number;
   cursor: { x: number; y: number };
   activeWindow?: WindowInfo;
+  /** What the capsule's pen honours (FEAT-76). */
+  pen?: PenCaps;
+  /** Whether the capsule has a touch screen (FEAT-90). */
+  touch?: TouchCaps;
+  /** Whether the capsule has sound (FEAT-88). */
+  audio?: AudioCaps;
   [key: string]: unknown;
 }
 
@@ -527,6 +797,8 @@ export interface RunReport {
 export interface RecordingStatus {
   recording: boolean;
   startedAt?: string;
+  /** The frame rate the capture runs at (servers from FEAT-97 on). */
+  fps?: number;
 }
 
 export interface Recording {
@@ -551,10 +823,91 @@ export interface Recording {
 
 /** The server's recording policy. */
 export interface RecordingPolicy {
-  /** Linux desktop runs record their screen unless the launch says `record: false`. */
+  /** Linux desktop runs record their screen unless the launch says `record: false` (for the team, when asked for one). */
   desktopDefault: boolean;
   /** Days a run's recordings are kept; 0 keeps them until someone deletes them. */
   retentionDays: number;
+  /** The platform's own default, before a team's switch. */
+  serverDefault?: boolean;
+  /** Linux desktop runs take a receipt of what they change unless the launch says `receipt: false`. */
+  receipts?: boolean;
+  /** The team's switch, when the policy was read for a team: its own choice, or the platform's default. */
+  team?: "default" | "on" | "off";
+}
+
+/** One changed file on a receipt, or one folder of many changed files. */
+export interface RunFileChange {
+  path: string;
+  /** For a folder line, the change of most of its files. */
+  change: "added" | "changed" | "removed";
+  /** How many files changed in a folder line; absent for one file. */
+  files?: number;
+}
+
+/** A package installed, removed or upgraded during the run. */
+export interface RunPackageChange {
+  name: string;
+  kind: "apt" | "python" | "npm";
+  change: "added" | "removed" | "upgraded";
+  version?: string;
+  /** The version before an upgrade. */
+  from?: string;
+}
+
+/**
+ * A run's receipt: what changed on the computer since the run began, read from inside it (`/etc`, the home folders,
+ * `/opt`, `/srv`, `/usr/local`, `/var/www`, and apt, Python and global npm packages). Each list holds at most 200
+ * lines; `counts` and `truncated` say what was left out.
+ */
+export interface RunChanges {
+  since: string;
+  at: string;
+  /** The receipt kept as the capsule ended; a live one can still change. */
+  final: boolean;
+  files: RunFileChange[];
+  /** System settings (`/etc`) and applications' settings (dot files and folders in a home folder). */
+  settings: RunFileChange[];
+  packages: RunPackageChange[];
+  counts: { files: number; settings: number; packages: number };
+  truncated?: boolean;
+}
+
+/** Whether a run can be undone, and what an undo did. */
+export interface RunUndo {
+  available: boolean;
+  /** Why it cannot be undone now. */
+  why?: string;
+  /** The capsule that replaced this one when it was undone. */
+  to?: string;
+  /** The capsule this one undid. */
+  of?: string;
+}
+
+/**
+ * A run counted whole (FEAT-98): how long it ran, its actions and how many times a person took the screen. Counted
+ * beside the trace, so the 2,000 steps the trace keeps do not cap them.
+ */
+export interface RunTotals {
+  /** How long the capsule ran: from its launch to its end, or to now while it runs. */
+  durationMs: number;
+  /** Every step done on the computer (commands, files, screen, pen, touch and browser verbs, screenshots, element reads; each step of a `runActions` call is one). Who has the screen, narration, receipts and undo are not actions. */
+  actions: number;
+  /** The times a person took the screen: the owner or a live link taking it, or the AI handing it over. */
+  takeovers: number;
+  firstActionAt?: string;
+  lastActionAt?: string;
+  /** The counts may miss steps: the service restarted during the run, or the run ended before totals were kept and its trace was cut. */
+  partial?: boolean;
+}
+
+/** The answer of an undo: the fresh capsule that replaces the undone one. */
+export interface UndoResult {
+  /** The capsule that was undone; it is destroyed in the background. */
+  undone: string;
+  sessionId: string;
+  resultUrl: string;
+  /** The fresh capsule's launch answer (credentials included). */
+  capsule: Capsule;
 }
 
 /** One step of a run_actions call in a result, with its check. Inputs and outputs are not kept. */
@@ -587,10 +940,18 @@ export interface RunResult {
   truncated?: boolean;
   /** The capsule's recordings, newest first, each with the API path that streams it. */
   recordings: Array<Recording & { path: string }>;
-  /** The screen capture running now, if any. */
-  recording?: { startedAt: string; owner: "launch" | "person" | "lesson" };
+  /** The screen capture running now, if any, with its frame rate (servers from FEAT-97 on). */
+  recording?: { startedAt: string; owner: "launch" | "person" | "lesson"; fps?: number };
   /** The skill runs on this capsule (without their steps). */
   runs?: Array<Record<string, unknown>>;
+  /** The launch takes a receipt of what the run changes (`capsule.changes()`). */
+  receipt?: boolean;
+  /** The receipt kept when the capsule ended. */
+  changes?: RunChanges;
+  /** Whether `capsule.undo()` would put the computer back now. */
+  undo?: RunUndo;
+  /** The whole run counted: duration, actions and takeovers (servers from FEAT-98 on). */
+  totals?: RunTotals;
   [key: string]: unknown;
 }
 
@@ -768,12 +1129,24 @@ export interface DemoLink {
   active: boolean;
   launchCount: number;
   createdAt: string;
+  /** The saved template (snapshot) each visitor capsule restores; absent when the link boots `templateId` as is. */
+  snapshotId?: string;
+  /** The page the visitor's capsule browser opens, full screen, on start (desktops). */
+  startUrl?: string;
   [key: string]: unknown;
 }
 
 export interface CreateDemoOptions {
   name: string;
-  templateId: string;
+  /** The image each visitor capsule boots. Optional with `snapshotId`: the link then takes the snapshot's own image. */
+  templateId?: string;
+  /**
+   * One of your team's saved templates (`client.templates.list()`, `cap templates`): each visitor gets a copy of it,
+   * your app already installed, instead of a bare image.
+   */
+  snapshotId?: string;
+  /** Desktops only: an http or https page the capsule's browser opens, full screen, when a visitor starts. */
+  startUrl?: string;
   teamId?: string;
   size?: string;
   region?: string;
@@ -864,6 +1237,68 @@ export interface HandbackResult {
   control: ControlStatus;
   /** What the person said when handing back, if anything. */
   note?: string;
+  /** From the handoff (FEAT-91): the one-tap control link to the screen, until `linkExpiresAt` (30 minutes). */
+  link?: string;
+  linkExpiresAt?: string;
+  /** From the handoff: true when the capsule's owner is being mailed the note and the link. */
+  emailed?: boolean;
+}
+
+/**
+ * The answer to a handoff (FEAT-91): the control status, the one-tap control link to the screen (30 minutes, no
+ * sign-in, works on a phone; empty when the capsule cannot give one) and whether the owner is being mailed (not
+ * with `notify: false`, nor within two minutes of the capsule's last mail, nor past 20 an hour for one owner).
+ */
+export interface HandoffStatus extends ControlStatus {
+  link?: string;
+  linkExpiresAt?: string;
+  emailed: boolean;
+}
+
+/**
+ * A question to the capsule's person with fixed answers (FEAT-91), and how it ended. `link` (the answer page: no
+ * sign-in, works on a phone) and `emailed` come only in the answer to `ask` itself.
+ */
+export interface AskStatus {
+  askId: string;
+  sessionId: string;
+  question: string;
+  options: string[];
+  status: "open" | "answered" | "cancelled" | "expired";
+  answer?: string;
+  /** owner (through the API or the app) or link (the answer page). */
+  answeredBy?: "owner" | "link";
+  answeredAt?: string;
+  createdAt: string;
+  expiresAt: string;
+  link?: string;
+  emailed?: boolean;
+}
+
+/** Options of an ask. */
+export interface AskOptions {
+  /** Wait for the answer (default true), up to `timeoutMs` (10 minutes); the ask itself stays open `ttlSec`. */
+  wait?: boolean;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** How long the question stays open: 60 s to a day, an hour by default. */
+  ttlSec?: number;
+  /** Mail the capsule's owner the question and the answer link. Default true. */
+  notify?: boolean;
+  /** Called with the ask (its link) before the wait starts, to show the link to your person. */
+  onAsk?: (a: AskStatus) => void;
+}
+
+/** Options of a handoff. */
+export interface HandoffOptions {
+  /** Wait until the person hands back (default true), up to `timeoutMs` (10 minutes). */
+  wait?: boolean;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Mail the capsule's owner the note and a one-tap link to the screen (FEAT-91). Default true. */
+  notify?: boolean;
+  /** Called with the handoff's answer (its link) before the wait starts, to show the link to your person. */
+  onHandoff?: (h: HandoffStatus) => void;
 }
 
 /** A console link: a signed, expiring URL that opens the live console without a login. */
@@ -1351,4 +1786,51 @@ export interface LessonDigest {
   durationMs: number;
   /** How to turn the digest into a skill. */
   guide: string;
+}
+
+// ---- Webhooks (FEAT-91) ----
+
+/** The event types a webhook gets. */
+export type WebhookEventType = "capsule.handoff" | "capsule.handback" | "capsule.ask" | "capsule.ask.answered";
+
+/** A team's webhook. `secret` is only in the answer to `create` and `rotateSecret`. */
+export interface Webhook {
+  id: string;
+  url: string;
+  /** The event types it gets; empty means every event, new types included. */
+  events: WebhookEventType[];
+  description?: string;
+  createdAt: string;
+  /** The signing secret (`whsec_...`): keep it on the receiving server. */
+  secret?: string;
+  /** After a rotation, the old secret also signs until then. */
+  previousSecretValidUntil?: string;
+}
+
+/** One event sent to one webhook, retried until delivered or about 9 hours have passed. */
+export interface WebhookDelivery {
+  /** The webhook-id header, the same on every attempt: deduplicate on it. */
+  id: string;
+  type: WebhookEventType | "webhook.test";
+  status: "pending" | "delivered" | "failed";
+  attempts: number;
+  nextAttemptAt?: string;
+  lastStatusCode?: number;
+  lastError?: string;
+  lastAttemptAt?: string;
+  deliveredAt?: string;
+  createdAt: string;
+}
+
+/** The answer to a test send. */
+export interface WebhookTestResult {
+  ok: boolean;
+  delivery: WebhookDelivery;
+}
+
+/** A delivery's body. */
+export interface WebhookEvent<T = Record<string, unknown>> {
+  type: WebhookEventType | "webhook.test";
+  timestamp: string;
+  data: T;
 }

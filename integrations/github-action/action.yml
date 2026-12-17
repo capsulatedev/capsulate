@@ -1,6 +1,6 @@
 # Capsulate GitHub Action (Phase 10b, §12 item 4).
 # Runs a command inside a fresh, isolated Capsulate capsule and (optionally) posts the
-# result back to the PR. Composite action — no build/bundling; uses the public API via curl.
+# result back to the PR. Composite action: no build or bundling; it uses the public API through curl.
 #
 # Usage:
 #   - uses: capsulatedev/run-action@v1
@@ -10,6 +10,17 @@
 #       run: |
 #         git clone "$REPO_URL" repo && cd repo && git checkout "$REPO_SHA"
 #         npm ci && npm test
+#
+# Desktop mode (FEAT-102): with a Linux desktop template (ubuntu-22.04-desktop) the command runs at
+# the desktop, as its user and with DISPLAY=:1, so a UI test drives a real screen. The screen is
+# recorded from launch to the end of the command, and the MP4 is saved on the runner: the `video`
+# output is its path, for actions/upload-artifact.
+#
+# How the command runs (BUG-185): one exec call may wait at most 600 s in the API, and
+# api.capsulate.dev sits behind Cloudflare, which drops a request with no answer after 100 s. So the
+# command starts in the background inside the capsule (its output going to a file) and the action
+# asks for its progress with short calls, printing the output as it comes, until it ends or
+# timeout-minutes pass.
 name: "Run in Capsulate"
 description: "Run a command inside an isolated, ephemeral Capsulate cloud sandbox and report the result on the PR."
 branding:
@@ -18,19 +29,27 @@ branding:
 
 inputs:
   api-key:
-    description: "Capsulate API key (cap_live_…). Store as a repo secret."
+    description: "Capsulate API key (cap_live_...). Store as a repo secret."
     required: true
   run:
     description: "Shell command(s) to run inside the capsule. REPO_URL and REPO_SHA env vars are available."
     required: true
   template:
-    description: "Template / OS id to launch."
+    description: "Template / OS id to launch (a Linux template)."
     required: false
     default: "ubuntu-22.04-headless"
   size:
-    description: "Resource size."
+    description: "Resource size. 1c2g runs on every plan; larger sizes need a paid plan."
     required: false
-    default: "2c4g"
+    default: "1c2g"
+  timeout-minutes:
+    description: "How long the command may run, in minutes (1 to 1440). The capsule's own time limit still applies."
+    required: false
+    default: "30"
+  record:
+    description: "Record the screen and save the MP4 on the runner (output video): auto (a desktop template), true or false."
+    required: false
+    default: "auto"
   base-url:
     description: "Capsulate API base URL."
     required: false
@@ -50,11 +69,14 @@ inputs:
 
 outputs:
   exit-code:
-    description: "Exit code of the command run in the capsule."
+    description: "Exit code of the command run in the capsule (124 when it ran past timeout-minutes)."
     value: ${{ steps.run.outputs.exit-code }}
   session-id:
     description: "The capsule session id that ran the command."
     value: ${{ steps.run.outputs.session-id }}
+  video:
+    description: "Path on the runner of the screen recording (MP4), empty when none was made. Upload it with actions/upload-artifact."
+    value: ${{ steps.run.outputs.video }}
 
 runs:
   using: "composite"
@@ -68,9 +90,13 @@ runs:
         CAP_KEY: ${{ inputs.api-key }}
         CAP_TEMPLATE: ${{ inputs.template }}
         CAP_SIZE: ${{ inputs.size }}
+        CAP_TIMEOUT_MIN: ${{ inputs.timeout-minutes }}
         CAP_TEAM: ${{ inputs.team-id }}
         CAP_RUN: ${{ inputs.run }}
         CAP_COMMENT: ${{ inputs.comment }}
+        CAP_RECORD: ${{ inputs.record }}
+        CAP_VIDEO_DIR: ${{ runner.temp }}/capsulate-video
+        CAP_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         CAP_GITHUB_TOKEN: ${{ inputs.github-token }}
         CAP_GITHUB_API: ${{ github.api_url }}
         CAP_REPOSITORY: ${{ github.repository }}
@@ -79,22 +105,90 @@ runs:
         REPO_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: |
         set -euo pipefail
-        auth=(-H "Authorization: Bearer $CAP_KEY")
-        json=(-H "Content-Type: application/json")
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        ua="User-Agent: capsulate-github-action" # the BFF attributes the launch to origin "github"
+        tag="capsulate-run:"
+        poll_wait=20         # seconds one progress call waits in the capsule for the command to end
+        chunk_max=524288     # bytes of output one progress call brings back, far under the API's limits
+        log_max=16777216     # output past 16 MiB is not printed into the job log
+
+        if ! [[ "$CAP_TIMEOUT_MIN" =~ ^[0-9]{1,4}$ ]] || [ $((10#$CAP_TIMEOUT_MIN)) -lt 1 ] || [ $((10#$CAP_TIMEOUT_MIN)) -gt 1440 ]; then
+          echo "::error::timeout-minutes must be a whole number from 1 to 1440."; exit 1
+        fi
+        timeout_sec=$((10#$CAP_TIMEOUT_MIN * 60))
+        desktop=0
+        case "$CAP_TEMPLATE" in *[Dd]esktop*) desktop=1 ;; esac
+        case "$CAP_TEMPLATE" in *[Ww]indows*) echo "::error::The action runs Linux templates only."; exit 1 ;; esac
+        case "${CAP_RECORD:-auto}" in
+          auto) record=$desktop ;;
+          true) record=1 ;;
+          false) record=0 ;;
+          *) echo "::error::record must be auto, true or false."; exit 1 ;;
+        esac
+        if [ "$record" = 1 ] && [ "$desktop" = 0 ]; then
+          echo "::error::record needs a desktop template (for example ubuntu-22.04-desktop): a headless capsule has no screen."; exit 1
+        fi
+        echo "video=" >> "$GITHUB_OUTPUT"
+
+        # call METHOD PATH BODY MAX_SECONDS [HEADER...]: the answer's HTTP status goes in $code (000 when no
+        # answer came) and its body in $work/resp.
+        call() {
+          local method=$1 path=$2 body=$3 max=$4 h
+          shift 4
+          local args=(-sS -o "$work/resp" -w '%{http_code}' -X "$method" --max-time "$max"
+            -H "Authorization: Bearer $CAP_KEY" -H "$ua")
+          for h in "$@"; do args+=(-H "$h"); done
+          if [ -n "$body" ]; then args+=(-H "Content-Type: application/json" --data-binary "$body"); fi
+          : > "$work/resp"
+          code=$(curl "${args[@]}" "$CAP_API$path" 2> "$work/curl.err") || code=000
+          [[ "$code" =~ ^[0-9]{3}$ ]] || code=000
+        }
+        # reason: the API's words for the last answer, on one line.
+        reason() {
+          local m=""
+          m=$(jq -r 'if type == "object" then (.error // .message // empty) | tostring else empty end' "$work/resp" 2>/dev/null) || m=""
+          [ -n "$m" ] || m=$(head -c 300 "$work/resp" 2>/dev/null) || m=""
+          [ -n "$m" ] || m=$(head -c 300 "$work/curl.err" 2>/dev/null) || m=""
+          printf '%s' "$m" | tr '\r\n' '  ' | head -c 300
+        }
+        # transient: no answer, or a gateway's; asking again is safe.
+        transient() { case "$1" in 000|502|503|504|52[0-4]) return 0 ;; esac; return 1; }
+        rand() { head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 
         # Resolve team id from the key if not provided.
         if [ -z "$CAP_TEAM" ]; then
-          CAP_TEAM=$(curl -fsS "${auth[@]}" "$CAP_API/teams" | jq -r '.[0].id // empty')
+          call GET /teams "" 60
+          if [ "$code" = 200 ]; then
+            CAP_TEAM=$(jq -r 'if type == "array" then (.[0].id // empty) else empty end' "$work/resp" 2>/dev/null) || CAP_TEAM=""
+          fi
+          if [ -z "$CAP_TEAM" ]; then echo "::error::Could not resolve a team for this API key (HTTP $code: $(reason))."; exit 1; fi
         fi
-        if [ -z "$CAP_TEAM" ]; then echo "::error::Could not resolve a team for this API key."; exit 1; fi
 
         echo "::group::Launch capsule ($CAP_TEMPLATE / $CAP_SIZE)"
-        # User-Agent tags the launch so the BFF attributes it to origin "github".
-        launch=$(jq -n --arg t "$CAP_TEMPLATE" --arg s "$CAP_SIZE" --arg team "$CAP_TEAM" \
-          '{templateId: $t, size: $s, teamId: $team}')
-        sid=$(curl -fsS "${auth[@]}" "${json[@]}" -H "User-Agent: capsulate-github-action" "$CAP_API/sessions" \
-          -d "$launch" | jq -r '.sessionId // empty')
-        if [ -z "$sid" ]; then echo "::error::Launch failed."; exit 1; fi
+        # A desktop launch says whether to record: from the moment the capsule is ready, or not at all.
+        launch=$(jq -n --arg t "$CAP_TEMPLATE" --arg s "$CAP_SIZE" --arg team "$CAP_TEAM" --arg d "$desktop" --arg r "$record" \
+          '{templateId: $t, size: $s, teamId: $team} + (if $d == "1" then {record: ($r == "1")} else {} end)')
+        # The Idempotency-Key makes asking again safe: while the capsule is still being created the API
+        # answers 202, and a request the network dropped reaches the same capsule when sent again.
+        key="run-action-$(rand 16)"
+        launch_until=$((SECONDS + 900))
+        dropped=0
+        while :; do
+          call POST /sessions "$launch" 95 "Idempotency-Key: $key"
+          if [ "$code" = 202 ] && [ "$SECONDS" -lt "$launch_until" ]; then sleep 5; continue; fi
+          if transient "$code" && [ "$dropped" -lt 4 ] && [ "$SECONDS" -lt "$launch_until" ]; then
+            dropped=$((dropped + 1)); sleep $((dropped * 3)); continue
+          fi
+          break
+        done
+        case "$code" in
+          200|201) ;;
+          202) echo "::error::The capsule was still being created after 15 minutes."; exit 1 ;;
+          *) echo "::error::Launch failed (HTTP $code): $(reason)"; exit 1 ;;
+        esac
+        sid=$(jq -r '.sessionId // empty' "$work/resp" 2>/dev/null) || sid=""
+        if [ -z "$sid" ]; then echo "::error::Launch failed: the API answered without a capsule."; exit 1; fi
         if ! [[ "$sid" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "$sid" == *..* ]]; then
           echo "::error::The API returned an unexpected session id."; exit 1
         fi
@@ -102,45 +196,214 @@ runs:
         echo "Launched $sid"
         echo "::endgroup::"
 
-        cleanup() { curl -fsS -X DELETE "${auth[@]}" "$CAP_API/sessions/$sid" >/dev/null 2>&1 || true; }
+        cleanup() {
+          curl -fsS -X DELETE --max-time 30 -H "Authorization: Bearer $CAP_KEY" -H "$ua" "$CAP_API/sessions/$sid" >/dev/null 2>&1 || true
+          rm -rf "$work"
+        }
         trap cleanup EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
 
-        echo "::group::Run command in capsule"
-        # Pass the script + repo env into the capsule; capture stdout/stderr/exit.
+        # In the capsule: start the command as a background job in its own session, output (stdout and
+        # stderr together, in order) to a file, and answer at once. Started again with the same folder (an
+        # answer the network lost), it only says it started, so the command never runs twice.
+        start_script=$(cat <<'CAPSULATE_START'
+        d=$1; shift
+        if [ -d "$d" ]; then echo capsulate-run:started; exit 0; fi
+        for t in setsid base64 tail head; do command -v "$t" >/dev/null 2>&1 || { echo "capsulate-run:missing $t"; exit 0; }; done
+        mkdir -m 700 "$d" || { echo capsulate-run:nodir; exit 0; }
+        cat > "$d/poll" <<'CAPSULATE_POLL'
+        d=$(dirname "$0"); n=$(($1 * 5)); off=$2; max=$3
+        alive() { [ ! -f "$d/pid" ] || kill -0 "$(cat "$d/pid")" 2>/dev/null; }
+        while [ ! -f "$d/rc" ] && [ "$n" -gt 0 ] && alive; do sleep 0.2; n=$((n - 1)); done
+        [ -f "$d/rc" ] || alive || sleep 0.5
+        if [ -f "$d/rc" ]; then state="done:$(cat "$d/rc")"; elif alive; then state=running; else state=lost; fi
+        tail -c +$((off + 1)) "$d/out" | head -c "$max" > "$d/chunk"
+        echo "capsulate-run:$state:$(($(wc -c < "$d/chunk")))"
+        base64 < "$d/chunk"
+        CAPSULATE_POLL
+        setsid /bin/sh -c 'd=$1; shift; echo $$ > "$d/pid"; "$@"; echo $? > "$d/rc.tmp"; mv "$d/rc.tmp" "$d/rc"' sh "$d" "$@" < /dev/null > "$d/out" 2>&1 &
+        echo capsulate-run:started
+        CAPSULATE_START
+        )
+        # In the capsule: the job's progress. Argv: wait seconds, output offset, most bytes to return. The
+        # answer's first line is capsulate-run:<running|done:<exit code>|lost>:<bytes>, then those bytes in base64.
+
+        # Pass the script + repo env into the capsule.
         case "$REPO_URL$REPO_SHA" in *"'"*) echo "::error::Unexpected quote in the repository URL or SHA."; exit 1 ;; esac
         script="export REPO_URL='$REPO_URL' REPO_SHA='$REPO_SHA'; $CAP_RUN"
-        payload=$(jq -n --arg s "$script" '{cmd: ["/bin/sh", "-lc", $s], timeoutSec: 1800}')
-        resp=$(curl -fsS "${auth[@]}" "${json[@]}" "$CAP_API/sessions/$sid/exec" -d "$payload")
-        code=$(printf '%s' "$resp" | jq -r '.exitCode // 1')
-        if ! [[ "$code" =~ ^[0-9]+$ ]]; then code=1; fi
+        # On a desktop the command already runs as the desktop user with DISPLAY=:1; a login shell keeps it.
+        if [ "$desktop" = 1 ]; then script="export DISPLAY=\"\${DISPLAY:-:1}\"; $script"; fi
+        job="/tmp/capsulate-run-$(rand 10)"
+        # The first line names the run, so the capsule's activity feed says what runs.
+        label=$(printf '%s at %s' "${CAP_REPOSITORY:-a workflow}" "${REPO_SHA:0:12}" | tr -c 'A-Za-z0-9._/@ -' '_')
+        start=$(jq -n --arg s "# capsulate GitHub Action: $label"$'\n'"$start_script" --arg d "$job" --arg r "$script" \
+          '{cmd: ["/bin/sh", "-c", $s, "sh", $d, "/bin/sh", "-lc", $r], timeoutSec: 30}')
+        answer=""
+        for attempt in 1 2 3 4; do
+          call POST "/sessions/$sid/exec" "$start" 60
+          if [ "$code" = 200 ]; then
+            answer=$(jq -r '.stdout // "" | split("\n")[0]' "$work/resp" 2>/dev/null) || answer=""
+            break
+          fi
+          transient "$code" || break
+          sleep $((attempt * 3))
+        done
+        case "$answer" in
+          "${tag}started") ;;
+          "${tag}missing "*) echo "::error::The template has no ${answer#"${tag}missing "}, which the action needs. Use a Linux template such as ubuntu-22.04-headless."; exit 1 ;;
+          "") echo "::error::Could not start the command in the capsule (HTTP $code: $(reason))."; exit 1 ;;
+          *) echo "::error::Could not start the command in the capsule: it needs /bin/sh and a writable /tmp, as Linux templates have."; exit 1 ;;
+        esac
+
+        echo "Running the command in capsule $sid (up to $((10#$CAP_TIMEOUT_MIN)) minutes). Its output follows."
         # The capsule's output is untrusted (it can come from a pull request's code). Print it with
         # workflow commands switched off, so lines such as ::error::, ::add-mask:: or ::set-output::
-        # stay plain text. The resume token is random, so the output cannot guess it.
-        stop_token="capsulate-$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+        # stay plain text. The resume token is random and never leaves the runner, so the output cannot guess it.
+        stop_token="capsulate-$(rand 16)"
         echo "::stop-commands::$stop_token"
-        printf '%s\n' "$resp" | jq -r '.stdout // ""'
-        if [ -n "$(printf '%s' "$resp" | jq -r '.stderr // ""')" ]; then
-          echo "--- stderr ---"
-          printf '%s\n' "$resp" | jq -r '.stderr // ""'
-        fi
+        : > "$work/output"
+        off=0; more=0; state=running; rc=""; cut=0; nl=1
+        deadline=$((SECONDS + timeout_sec))
+        while :; do
+          left=$((deadline - SECONDS))
+          wait_s=$poll_wait
+          if [ "$more" = 1 ] || [ "$left" -le 0 ]; then wait_s=0; elif [ "$left" -lt "$wait_s" ]; then wait_s=$left; fi
+          max=$chunk_max
+          if [ "$off" -ge "$log_max" ]; then max=0; fi
+          poll=$(jq -n --arg p "$job/poll" --arg w "$wait_s" --arg o "$off" --arg m "$max" --argjson t $((wait_s + 15)) \
+            '{cmd: ["/bin/sh", $p, $w, $o, $m], timeoutSec: $t}')
+          tries=0
+          while :; do
+            call POST "/sessions/$sid/exec" "$poll" $((wait_s + 30))
+            [ "$code" = 200 ] && break
+            tries=$((tries + 1))
+            if transient "$code" && [ "$tries" -lt 8 ]; then sleep $((tries * 2 < 10 ? tries * 2 : 10)); continue; fi
+            break
+          done
+          if [ "$code" != 200 ]; then state=error; break; fi
+          hdr=$(jq -r '.stdout // "" | split("\n")[0]' "$work/resp" 2>/dev/null) || hdr=""
+          if ! [[ "$hdr" =~ ^capsulate-run:(running|lost|done:([0-9]{1,9})):([0-9]{1,12})$ ]]; then state=gone; break; fi
+          st=${BASH_REMATCH[1]}; got_rc=${BASH_REMATCH[2]}; len=${BASH_REMATCH[3]}
+          { jq -r '.stdout // "" | split("\n")[1:] | join("")' "$work/resp" | base64 -d > "$work/chunk"; } 2>/dev/null || true
+          if [ -s "$work/chunk" ]; then
+            cat "$work/chunk" >> "$work/output"
+            cat "$work/chunk"
+            if [ -n "$(tail -c 1 "$work/chunk")" ]; then nl=0; else nl=1; fi
+          fi
+          off=$((off + len))
+          if [ "$off" -ge "$log_max" ] && [ "$cut" = 0 ]; then
+            cut=1; [ "$nl" = 1 ] || echo; nl=1
+            echo "[capsulate: the output passed $((log_max >> 20)) MiB; the rest is not shown]"
+          fi
+          more=0
+          if [ "$max" -gt 0 ] && [ "$len" -ge "$max" ]; then more=1; fi
+          case "$st" in
+            done:*) state=done; rc=$got_rc ;;
+            lost) state=lost ;;
+            running) if [ "$more" = 0 ] && [ "$left" -le 0 ]; then state=timeout; break; fi; continue ;;
+          esac
+          [ "$more" = 1 ] || break
+        done
+        [ "$nl" = 1 ] || echo
         echo "::$stop_token::"
-        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
-        echo "::endgroup::"
+        run_state=$state; run_code=$code
+
+        # The screen recording (FEAT-102), saved before the capsule is destroyed. Stopping it saves it; a
+        # stop the edge or the network cut off may still have saved it, so the capsule's list is read then.
+        video=""; video_note=""
+        if [ "$record" = 1 ]; then
+          echo "::group::Screen recording"
+          rid=""
+          call POST "/sessions/$sid/recordings/stop" "{}" 120
+          if [ "$code" = 200 ]; then
+            rid=$(jq -r 'if type == "object" then (.id // empty) else empty end' "$work/resp" 2>/dev/null) || rid=""
+            [ -n "$rid" ] || video_note="no frames were captured"
+          elif transient "$code"; then
+            for attempt in $(seq 1 24); do
+              call GET "/sessions/$sid/recordings" "" 30
+              if [ "$code" = 200 ]; then
+                rid=$(jq -r '[.recordings[]? | select(.kind == "desktop")] | sort_by(.createdAt) | last | .id // empty' "$work/resp" 2>/dev/null) || rid=""
+              fi
+              [ -n "$rid" ] && break
+              sleep 5
+            done
+          fi
+          [ -n "$rid" ] || [ -n "$video_note" ] || video_note="the capsule kept no recording (HTTP $code: $(reason))"
+          if [ -n "$rid" ] && { ! [[ "$rid" =~ ^[A-Za-z0-9._-]+$ ]] || [[ "$rid" == *..* ]]; }; then
+            rid=""; video_note="the API returned an unexpected recording id"
+          fi
+          if [ -n "$rid" ]; then
+            mkdir -p "$CAP_VIDEO_DIR"
+            out_file="$CAP_VIDEO_DIR/capsulate-$sid.mp4"
+            for attempt in 1 2 3; do
+              vcode=$(curl -sS -o "$out_file" -w '%{http_code}' --max-time 900 -H "Authorization: Bearer $CAP_KEY" -H "$ua" \
+                "$CAP_API/sessions/$sid/recordings/$rid" 2> "$work/curl.err") || vcode=000
+              [ "$vcode" = 200 ] && break
+              transient "$vcode" || break
+              sleep $((attempt * 3))
+            done
+            if [ "$vcode" = 200 ] && [ -s "$out_file" ]; then
+              video=$out_file
+              echo "Saved the screen recording $rid ($(wc -c < "$video") bytes) to $video"
+            else
+              rm -f "$out_file"; video_note="the download failed (HTTP $vcode)"
+            fi
+          fi
+          echo "video=$video" >> "$GITHUB_OUTPUT"
+          echo "::endgroup::"
+          if [ -z "$video" ]; then echo "::warning::No screen recording: $video_note."; fi
+        fi
+        state=$run_state; code=$run_code
+
+        msg=""
+        case "$state" in
+          done) code_out=$rc; if [ "$code_out" -gt 255 ]; then code_out=1; fi ;;
+          timeout) code_out=124; msg="The command did not finish within $((10#$CAP_TIMEOUT_MIN)) minutes (timeout-minutes)." ;;
+          lost) code_out=1; msg="The command ended without an exit code: it was killed in the capsule (out of memory?)." ;;
+          gone) code_out=1; msg="The capsule answered without the command's state (did it restart?)." ;;
+          *) code_out=1; msg="Lost contact with the capsule (HTTP $code: $(reason)). It may have reached its time limit or been suspended." ;;
+        esac
+        echo "exit-code=$code_out" >> "$GITHUB_OUTPUT"
+        if [ -n "$msg" ]; then echo "::error::$msg"; fi
+        echo "Exit code: $code_out"
+
+        case "$state" in
+          done) if [ "$code_out" = 0 ]; then status="✅ passed"; else status="❌ failed (exit $code_out)"; fi ;;
+          timeout) status="❌ timed out after $((10#$CAP_TIMEOUT_MIN)) min" ;;
+          *) status="❌ failed (exit $code_out)" ;;
+        esac
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          {
+            echo "### Ran in Capsulate: $status"
+            echo
+            echo "Template \`$CAP_TEMPLATE\`, size \`$CAP_SIZE\`, capsule \`$sid\`."
+            if [ -n "$video" ]; then
+              echo
+              size_h=$(awk -v b="$(wc -c < "$video")" 'BEGIN { if (b >= 1048576) printf "%.1f MB", b / 1048576; else printf "%d KB", (b + 1023) / 1024 }')
+              echo "🎥 Screen recording: $size_h MP4, in the step's \`video\` output (upload it with actions/upload-artifact)."
+            elif [ "$record" = 1 ]; then
+              echo
+              echo "No screen recording: $video_note."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
 
         if [ "$CAP_COMMENT" = "true" ] && [ -n "$CAP_PR_NUMBER" ]; then
-          out=$(printf '%s' "$resp" | jq -r '.stdout // ""' | tail -c 3000)
-          status=$([ "$code" = "0" ] && echo "✅ passed" || echo "❌ failed (exit $code)")
+          out=$(tail -c 3000 "$work/output" | tr -d '\000')
+          extra=""
+          if [ -n "$video" ]; then extra="🎥 The screen recording is in the [workflow run]($CAP_RUN_URL)."$'\n\n'; fi
           # The code fence is longer than any run of backticks in the output, so the output cannot
           # close it and write its own Markdown (links, images, mentions) into the comment.
-          body=$(jq -n --arg s "$status" --arg o "$out" --arg t "$CAP_TEMPLATE" '
+          body=$(jq -n --arg s "$status" --arg o "$out" --arg t "$CAP_TEMPLATE" --arg x "$extra" '
             (([$o | scan("`+")] | map(length) | max) // 0) as $n
             | ("`" * ([$n + 1, 3] | max)) as $fence
-            | {body: ("### 🧪 Ran in Capsulate: \($s)\n\nTemplate: `\($t)`\n\n<details><summary>Output</summary>\n\n\($fence)\n\($o)\n\($fence)\n</details>\n\n_Isolated ephemeral capsule, destroyed after the run._")}')
-          curl -fsS -X POST \
+            | {body: ("### 🧪 Ran in Capsulate: \($s)\n\nTemplate: `\($t)`\n\n\($x)<details><summary>Output</summary>\n\n\($fence)\n\($o)\n\($fence)\n</details>\n\n_Isolated ephemeral capsule, destroyed after the run._")}')
+          curl -fsS -X POST --max-time 60 \
             -H "Authorization: Bearer $CAP_GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" \
             "$CAP_GITHUB_API/repos/$CAP_REPOSITORY/issues/$CAP_PR_NUMBER/comments" \
             -d "$body" >/dev/null || echo "::warning::Could not post PR comment."
         fi
 
-        if [ "$code" != "0" ]; then exit "$code"; fi
+        if [ "$code_out" != "0" ]; then exit "$code_out"; fi

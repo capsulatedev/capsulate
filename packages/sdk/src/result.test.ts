@@ -53,3 +53,137 @@ test("record: false is sent, so a run can opt out of the server's recording defa
   assert.equal(off.data.resultUrl, "https://capsulate.dev/results/sess-1");
   assert.equal(off.data.recorded, false);
 });
+
+// FEAT-85: the receipt, the undo, and the team's recording switch.
+test("receipt is sent when set, and left out to follow the server's default", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ sessionId: "sess-1", status: "ACTIVE", receipt: true }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", receipt: false });
+  await cap.capsules.create({ template: "ubuntu-22.04-headless", receipt: true });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop" });
+  assert.equal(bodies[0]!.receipt, false);
+  assert.equal(bodies[1]!.receipt, true);
+  assert.equal("receipt" in bodies[2]!, false);
+});
+
+// FEAT-87: the computer's language rides the launch as given; left out, nothing is sent.
+test("timezone, locale and keyboard are sent when set", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ sessionId: "sess-1", status: "ACTIVE" }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", timezone: "Asia/Tehran", locale: "fa_IR", keyboard: "ir" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop" });
+  assert.equal(bodies[0]!.timezone, "Asia/Tehran");
+  assert.equal(bodies[0]!.locale, "fa_IR");
+  assert.equal(bodies[0]!.keyboard, "ir");
+  for (const k of ["timezone", "locale", "keyboard"]) assert.equal(k in bodies[1]!, false);
+});
+
+test("changes reads the run's receipt", async () => {
+  const receipt = {
+    since: "2026-12-15T10:00:00Z",
+    at: "2026-12-15T10:05:00Z",
+    final: false,
+    files: [{ path: "/home/ubuntu/app/node_modules", change: "added", files: 1204 }],
+    settings: [],
+    packages: [{ name: "jq", kind: "apt", change: "added", version: "1.6-2" }],
+    counts: { files: 1, settings: 0, packages: 1 },
+  };
+  const { cap, calls } = fakeApi(receipt);
+  const r = await cap.capsules.changes("sess-1");
+  assert.deepEqual(calls, ["GET /api/v1/sessions/sess-1/changes"]);
+  assert.equal(r.files[0]!.files, 1204);
+  assert.equal(r.packages[0]!.name, "jq");
+});
+
+test("undo returns the fresh capsule, and asks again with the same key while it is created", async () => {
+  const seen: Array<{ path: string; key: string | null }> = [];
+  let n = 0;
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    seen.push({ path: `${init?.method} ${u.pathname}`, key: new Headers(init?.headers).get("Idempotency-Key") });
+    n++;
+    const body =
+      n === 1
+        ? { status: "CREATING", retryAfterSec: 0 }
+        : {
+            undone: "sess-1",
+            sessionId: "sess-2",
+            resultUrl: "https://capsulate.dev/results/sess-2",
+            capsule: { sessionId: "sess-2", status: "ACTIVE", templateId: "ubuntu-22.04-desktop", ephemeralPassword: "pw" },
+          };
+    return new Response(JSON.stringify(body), { status: n === 1 ? 202 : 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  const fresh = await cap.capsules.undo("sess-1", { idempotencyKey: "undo-key-123" });
+  assert.equal(fresh.id, "sess-2");
+  assert.equal(fresh.data.resultUrl, "https://capsulate.dev/results/sess-2");
+  assert.equal(fresh.data.status, "ACTIVE");
+  assert.deepEqual(seen, [
+    { path: "POST /api/v1/sessions/sess-1/undo", key: "undo-key-123" },
+    { path: "POST /api/v1/sessions/sess-1/undo", key: "undo-key-123" },
+  ]);
+});
+
+test("the team's recording switch, and the policy for a team", async () => {
+  const calls: string[] = [];
+  const puts: unknown[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    calls.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+    if (init?.method === "PUT") puts.push(JSON.parse(String(init.body)));
+    const body = u.pathname.endsWith("/recording")
+      ? init?.method === "PUT"
+        ? { recordRuns: null }
+        : { recordRuns: false }
+      : { desktopDefault: false, serverDefault: true, retentionDays: 14, receipts: true, team: "off" };
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  assert.equal(await cap.recordings.teamSwitch(), false);
+  assert.equal(await cap.recordings.setTeamSwitch(null), null);
+  const p = await cap.recordings.policy("team-1");
+  assert.equal(p.team, "off");
+  assert.deepEqual(puts, [{ recordRuns: null }]);
+  assert.deepEqual(calls, [
+    "GET /api/v1/teams/team-1/recording",
+    "PUT /api/v1/teams/team-1/recording",
+    "GET /api/v1/recordings/policy?teamId=team-1",
+  ]);
+});
+
+// FEAT-97: the recording's frame rate rides the launch and the record verb; left out, nothing is sent.
+test("recordFps and recordings.start({ fps }) are sent when set", async () => {
+  const sent: Array<{ path: string; body: unknown }> = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    sent.push({ path: new URL(String(input)).pathname, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return new Response(JSON.stringify({ sessionId: "sess-1", status: "ACTIVE", recording: true, fps: 30 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", record: true, recordFps: 30 });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", record: true });
+  const started = await cap.capsules.recordings.start("sess-1", { fps: 30 });
+  await cap.capsules.recordings.start("sess-1");
+  assert.equal((sent[0]!.body as Record<string, unknown>).recordFps, 30);
+  assert.equal("recordFps" in (sent[1]!.body as Record<string, unknown>), false);
+  assert.equal(sent[2]!.path, "/api/v1/sessions/sess-1/recordings/start");
+  assert.deepEqual(sent[2]!.body, { fps: 30 });
+  assert.equal(started.fps, 30);
+  assert.equal(sent[3]!.body, undefined);
+});
