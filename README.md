@@ -24,7 +24,7 @@ One command from nothing to a Linux desktop you can watch (it signs you in throu
 npx @capsulate/cli@latest init
 ```
 
-Or step by step. You need an API key from the dashboard (Settings, API and Keys). Capsulate is in a private beta; request access at [capsulate.dev](https://capsulate.dev).
+Or step by step. You need an API key from the dashboard (Settings, API and Keys). Sign-up is open, no invite and no card: [app.capsulate.dev/register](https://app.capsulate.dev/register).
 
 ```bash
 npm i -g @capsulate/cli
