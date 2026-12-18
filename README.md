@@ -91,7 +91,7 @@ Machines are metered per second, from 0.04 USD an hour; clicks, keystrokes, scre
 - Ask anything, or show what you built, in [Discussions](https://github.com/capsulatedev/capsulate/discussions).
 - A bug in a package: [open an issue](https://github.com/capsulatedev/capsulate/issues/new).
 - Anything else: hello@capsulate.dev, read by the founder.
-<!-- FOUNDER_CALL: when the booking page exists, add here: "- Or [book 20 minutes with the founder](<url>)." (the same link as "Talk to the founder" on capsulate.dev) -->
+- Or [book 20 minutes with the founder](https://cal.com/capsulate).
 
 ## Developing
 
