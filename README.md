@@ -18,6 +18,7 @@ This repository is the doorway: everything a developer installs to talk to Capsu
 | Package | What it is | Install |
 |---|---|---|
 | [`@capsulate/sdk`](packages/sdk) | TypeScript client, zero dependencies | `npm i @capsulate/sdk` |
+| [`capsulate`](packages/sdk-python) | Python client, blocking and asyncio, the same calls (PyPI) | `pip install capsulate` |
 | [`@capsulate/cli`](apps/cli) | The `cap` command line | `npm i -g @capsulate/cli` |
 | [`@capsulate/mcp`](apps/mcp) | MCP server for Claude Desktop, Cursor and any MCP client | `npx -y @capsulate/mcp` |
 | [`@capsulate/ai-tools`](packages/ai-tools) | Tool packs for the Vercel AI SDK and LangChain | `npm i @capsulate/ai-tools` |
@@ -59,6 +60,8 @@ await box.findAndClick({ name: "Save" });        // find the control by name, ac
 const cp = await box.checkpoint("before-submit"); // whole machine, under a second
 await box.destroy();
 ```
+
+Or from Python (`pip install capsulate`; [docs.capsulate.dev/python](https://docs.capsulate.dev/python)).
 
 More at [docs.capsulate.dev](https://docs.capsulate.dev).
 
