@@ -1,0 +1,146 @@
+# FEAT-33: release the Python SDK, "capsulate" on PyPI, through PyPI trusted publishing (GitHub OIDC, no token).
+#
+# Source of truth: tools/doorway-release/release-python.yml in the private monorepo. Each re-sync copies it to
+# .github/workflows/release-python.yml of capsulatedev/capsulate, beside release.yml (docs/DOORWAY_PUBLIC.md).
+# Edit it there, not here.
+#
+# A tag py-vX.Y.Z (or py-vX.Y.ZrcN) on a commit of main starts it, and nothing else does: no pull request, no manual
+# run, no cache, no secret. The Python SDK has its own version, so its tags are not the npm packages' v* tags.
+#   verify   tests and builds the tagged commit without any credential, and records the SHA-256 of the wheel and the
+#            sdist (hatchling builds them byte for byte the same from the same commit).
+#   publish  runs in the environment "pypi", which holds it until the founder approves the run (he is its only
+#            reviewer, and only py-v* tags may deploy to it). Only this job can ask GitHub for an OIDC token, and PyPI
+#            trusts the project "capsulate" to exactly this repository, this file name and this environment. It
+#            rebuilds, refuses files that differ from the tested ones, uploads them with attestations (skipping
+#            files PyPI already has, so a re-run is safe), then checks PyPI serves those exact files.
+name: release-python
+
+on:
+  push:
+    tags:
+      - 'py-v[0-9]+.[0-9]+.[0-9]+'
+      - 'py-v[0-9]+.[0-9]+.[0-9]+rc[0-9]+'
+
+permissions: {}
+
+concurrency:
+  group: release-python
+  cancel-in-progress: false
+
+env:
+  # One pinned build front end and backend in both jobs, so the publish job reproduces the tested files.
+  BUILD_VERSION: 1.6.1
+  HATCHLING_VERSION: 1.33.0
+  PKG_DIR: packages/sdk-python
+
+jobs:
+  verify:
+    name: Verify the tagged commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      digests: ${{ steps.build.outputs.digests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: The tag is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME is not a commit of main"
+            exit 1
+          fi
+      - name: No workflow here runs on a fork's or another run's trigger; only the release workflows mint OIDC tokens
+        run: node .github/scripts/release-check.mjs workflows
+      - name: The package version equals the tag
+        id: version
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          text = open(os.path.join(os.environ["PKG_DIR"], "src/capsulate/__init__.py"), encoding="utf-8").read()
+          m = re.search(r'^__version__ = "([^"]+)"$', text, re.M)
+          if not m or not re.fullmatch(r"\d+\.\d+\.\d+(rc\d+)?", m.group(1)):
+              sys.exit("::error::no release version in src/capsulate/__init__.py")
+          if tag != "py-v" + m.group(1):
+              sys.exit(f"::error::tag {tag} is not py-v{m.group(1)}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"version={m.group(1)}\n")
+          EOF
+      - name: Install (pinned build tools; the package with its test extra)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "build==${BUILD_VERSION}" "hatchling==${HATCHLING_VERSION}"
+          "$RUNNER_TEMP/venv/bin/pip" install -q -e "${PKG_DIR}[test]"
+      - name: Test (offline; the generated files, the strict type check and the long command scripts on a real shell)
+        run: '"$RUNNER_TEMP/venv/bin/python" -m pytest -q "$PKG_DIR"'
+      - name: Build, and record the SHA-256 of each file
+        id: build
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          "$RUNNER_TEMP/venv/bin/python" -m build -q --no-isolation --outdir "$PKG_DIR/dist" "$PKG_DIR"
+          digests="$(cd "$PKG_DIR/dist" && sha256sum -- * | sort | tr -s ' ' | paste -sd ';')"
+          test "$(ls "$PKG_DIR/dist" | wc -l)" = 2
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
+          echo "$digests" | tr ';' '\n'
+
+  publish:
+    name: Publish to PyPI (after the founder approves)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: pypi
+      url: https://pypi.org/project/capsulate/${{ needs.verify.outputs.version }}/
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      EXPECT_DIGESTS: ${{ needs.verify.outputs.digests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Rebuild with the same tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q "build==${BUILD_VERSION}" "hatchling==${HATCHLING_VERSION}"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          "$RUNNER_TEMP/venv/bin/python" -m build -q --no-isolation --outdir "$PKG_DIR/dist" "$PKG_DIR"
+      - name: The files equal the ones the verify job tested
+        run: |
+          actual="$(cd "$PKG_DIR/dist" && sha256sum -- * | sort | tr -s ' ' | paste -sd ';')"
+          if [ "$actual" != "$EXPECT_DIGESTS" ]; then
+            echo "::error::rebuilt files differ from the tested ones: $actual"
+            exit 1
+          fi
+      - name: Publish to PyPI (trusted publishing, attestations; skips files already there)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: ${{ env.PKG_DIR }}/dist/
+          skip-existing: true
+      - name: PyPI serves exactly those files
+        run: |
+          python3 - <<'EOF'
+          import json, os, sys, time, urllib.request
+          want = {line.split(" ")[1]: line.split(" ")[0] for line in os.environ["EXPECT_DIGESTS"].split(";")}
+          url = f"https://pypi.org/pypi/capsulate/{os.environ['VERSION']}/json"
+          for attempt in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=20) as r:
+                      got = {f["filename"]: f["digests"]["sha256"] for f in json.load(r)["urls"]}
+                  if got == want:
+                      print("PyPI serves", ", ".join(sorted(got)))
+                      sys.exit(0)
+              except OSError as e:
+                  print("not yet:", e)
+              time.sleep(10)
+          sys.exit(f"::error::PyPI does not serve the tested files for {os.environ['VERSION']}")
+          EOF

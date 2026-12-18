@@ -9,7 +9,8 @@
 //   verify [--tag vX.Y.Z]           the four packages agree: one version (equal to the tag), the SDK
 //                                   range, repository, bins, publish access and apps/mcp/server.json
 //   workflows                       (public repository only) no workflow there runs on pull_request_target
-//                                   or workflow_run, and only release.yml may ask for an OIDC token
+//                                   or workflow_run, and only release.yml and release-python.yml may ask
+//                                   for an OIDC token
 //   pack [--expect <json>]          the integrity of each package's tarball (npm pack --dry-run); with
 //                                   --expect, fail unless each equals the one the verify job tested
 //   publish --tag <dist-tag>        npm publish each package the registry does not have yet, SDK first,
@@ -121,6 +122,9 @@ export function verify(root, { tag } = {}) {
   return { ok, problems, version: ok ? version : null, distTag: ok ? distTagFor(version) : null };
 }
 
+// The workflows that may ask GitHub for an OIDC token: npm trusts release.yml, PyPI trusts release-python.yml (FEAT-33).
+export const OIDC_WORKFLOWS = ['release.yml', 'release-python.yml'];
+
 // The way TanStack's trusted publisher was abused on 2026-05-11: a pull_request_target run from a fork
 // wrote the cache that the release job then restored. Neither trigger belongs in the public repository,
 // and no other workflow there may mint an OIDC token npm would accept.
@@ -134,7 +138,7 @@ export function checkWorkflows(root) {
     for (const trigger of ['pull_request_target', 'workflow_run']) {
       if (new RegExp(`\\b${trigger}\\b`).test(text)) problems.push(`.github/workflows/${f} runs on ${trigger}`);
     }
-    if (f !== 'release.yml' && /\bid-token\s*:\s*write\b/.test(text)) problems.push(`.github/workflows/${f} asks for id-token: write; only release.yml may`);
+    if (!OIDC_WORKFLOWS.includes(f) && /\bid-token\s*:\s*write\b/.test(text)) problems.push(`.github/workflows/${f} asks for id-token: write; only ${OIDC_WORKFLOWS.join(' and ')} may`);
   }
   return problems;
 }
@@ -310,7 +314,7 @@ async function main(argv) {
     case 'workflows': {
       const problems = checkWorkflows(root);
       if (problems.length) fail(problems);
-      console.log('workflows: no pull_request_target or workflow_run; id-token only in release.yml');
+      console.log(`workflows: no pull_request_target or workflow_run; id-token only in ${OIDC_WORKFLOWS.join(' and ')}`);
       return;
     }
     case 'pack': {
