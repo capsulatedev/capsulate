@@ -23,7 +23,7 @@ Expected output:
 ```
 launched sess-ubuntu-22.04-headless-0a1b2c3d
 42
-Linux 6.8.0-generic
+Linux 5.15.0-179-generic
 exit code 0
 destroyed sess-ubuntu-22.04-headless-0a1b2c3d, credits used: 0.1
 ```

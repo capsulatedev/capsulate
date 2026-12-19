@@ -17,7 +17,7 @@ import { readFileSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { Capsulate, CapsulateError, type ScreenshotResult } from "@capsulate/sdk";
+import { Capsulate, CapsulateError, DESKTOP_SCREEN_SIZES, type DesktopScreenSize, type ScreenshotResult } from "@capsulate/sdk";
 import { registerLiveTools, LIVE_INSTRUCTIONS, WORK_INSTRUCTIONS } from "./tools-live.js";
 import { LOGIN_NOTE, withoutLogin } from "./secrets.js";
 import { registerBrowserTools, BROWSER_INSTRUCTIONS } from "./tools-browser.js";
@@ -54,10 +54,10 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.9.0",
+  userAgent: "capsulate-mcp/0.9.1",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.9.0" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.9.1" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}
@@ -195,6 +195,10 @@ server.registerTool(
         .max(48)
         .optional()
         .describe("The desktop's keyboard layout as XKB names it, such as ir, tr or de(nodeadkeys) (Linux desktops). capsulate_type writes any script whatever the layout."),
+      screen: z
+        .enum(DESKTOP_SCREEN_SIZES as unknown as [DesktopScreenSize, ...DesktopScreenSize[]])
+        .optional()
+        .describe("A desktop's screen size, such as 1920x1080 (default 1280x800), set before the capsule is handed over and kept across restarts and snapshots; capsulate_set_screen_size changes it later. Linux desktop images from 2.6.0; a Windows desktop takes 1024x768, 1280x800, 1280x1024, 1440x900, 1680x1050, 1920x1080 or 1920x1200."),
       wait: z.boolean().optional().describe("Wait until ACTIVE (default true)"),
     },
   },
@@ -219,6 +223,7 @@ server.registerTool(
         timezone: args.timezone,
         locale: args.locale,
         keyboard: args.keyboard,
+        screen: args.screen,
       };
       const c = args.wait === false ? await cap.capsules.create(opts) : await cap.capsules.launch(opts);
       const out: Record<string, unknown> = { sessionId: c.id, status: c.status, template: c.data.templateId, size: c.data.size, region: c.data.region };

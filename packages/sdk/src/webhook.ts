@@ -76,12 +76,15 @@ export async function verifyWebhook<T = Record<string, unknown>>(
   if (Math.abs(now - t) > (opts.toleranceSec ?? 300)) {
     throw new WebhookVerificationError("webhook-timestamp is outside the tolerance (a replay, or a wrong clock)");
   }
+  if (typeof secret !== "string") throw new WebhookVerificationError("no webhook secret: pass the whsec_... secret of the webhook");
   let key: Uint8Array;
   try {
     key = fromBase64(secret.replace(/^whsec_/, ""));
   } catch {
     throw new WebhookVerificationError("the secret is not a webhook secret (whsec_...)");
   }
+  // An empty key is one anyone can sign with: an unset secret must refuse every delivery.
+  if (key.length === 0) throw new WebhookVerificationError("no webhook secret: pass the whsec_... secret of the webhook");
   const raw = typeof body === "string" ? new TextEncoder().encode(body) : body;
   const prefix = new TextEncoder().encode(`${id}.${ts}.`);
   const msg = new Uint8Array(prefix.length + raw.length);

@@ -1,13 +1,18 @@
 # Capsulate examples
 
-Ten small programs you can copy and run. Each folder has its own README with what it does,
+Fifteen small programs you can copy and run. Each folder has its own README with what it does,
 how long it takes, and what it costs in credits with the arithmetic written out.
 
 | Example | What it shows | Language |
 | --- | --- | --- |
 | [python-requests-hello](./python-requests-hello) | The REST API with nothing but `requests`: launch, wait, exec, destroy | Python |
 | [ts-agent-loop](./ts-agent-loop) | An agent that drives a capsule, using the Vercel AI SDK v5 and `@capsulate/ai-tools` | TypeScript |
+| [langgraph-agent](./langgraph-agent) | A LangGraph.js ReAct agent that writes and runs code on a Linux capsule through the LangChain tool specs | TypeScript |
+| [mastra-agent](./mastra-agent) | A Mastra agent with the Capsulate tools plugged in as they are | TypeScript |
 | [claude-computer-use](./claude-computer-use) | Claude computer use on a desktop capsule, through the Anthropic SDK's tool runner, checked from inside at the end | TypeScript |
+| [openai-computer-use](./openai-computer-use) | OpenAI computer use on a desktop capsule: the Responses API's `computer` tool loop, checked from inside at the end | TypeScript |
+| [playwright-desktop](./playwright-desktop) | A Playwright test in the Chrome on a desktop capsule's screen, watched live and recorded, with a screenshot brought back | TypeScript and Python |
+| [browser-use-desktop](./browser-use-desktop) | A browser-use agent on a desktop capsule you can watch and take over for a sign-in | TypeScript and Python |
 | [mcp-claude-desktop](./mcp-claude-desktop) | Wiring the MCP server into Claude Desktop or Cursor | JSON config |
 | [claude-code-live-handoff](./claude-code-live-handoff) | Claude Code works on a desktop you watch live, narrates each step, and hands you the screen for a choice or a sign in | JSON config and a prompt |
 | [desktop-checkpoint-rollback](./desktop-checkpoint-rollback) | Checkpoint a desktop capsule, break something, roll back, verify | TypeScript |
@@ -25,7 +30,8 @@ how long it takes, and what it costs in credits with the arithmetic written out.
 ## Reading the cost lines
 
 Compute is metered per second, by size, and billed only while a capsule is active.
-1 credit is 0.01 USD, and every new account starts with 1,000 credits.
+1 credit is 0.01 USD. A new account gets 100 free credits when it confirms its email, enough
+for about 12 hours on Micro; free credits last 30 days.
 
 | Size | vCPU and RAM | Per hour | Credits per hour |
 | --- | --- | --- | --- |

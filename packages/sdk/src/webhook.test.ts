@@ -44,6 +44,19 @@ test("verifyWebhook refuses a changed body, another secret, a stale stamp and mi
   await assert.rejects(verifyWebhook(VECTOR.secret, { ...h, "webhook-timestamp": "soon" }, VECTOR.body, { now: at }), /not a number/);
 });
 
+test("verifyWebhook refuses an empty or missing secret with its own error", async () => {
+  // An empty key is a key anyone can sign with. Web Crypto already refuses a zero-length HMAC key, but with a
+  // DataError a caller who catches WebhookVerificationError does not expect; an unset variable must not get further.
+  const { createHmac } = await import("node:crypto");
+  const body = '{"type":"capsule.ask","data":{}}';
+  const ts = String(Math.floor(at.getTime() / 1000));
+  const sig = "v1," + createHmac("sha256", Buffer.alloc(0)).update(`msg_1.${ts}.${body}`).digest("base64");
+  const h = { "webhook-id": "msg_1", "webhook-timestamp": ts, "webhook-signature": sig };
+  for (const secret of ["", "whsec_", undefined as unknown as string]) {
+    await assert.rejects(verifyWebhook(secret, h, body, { now: at }), (e: unknown) => e instanceof WebhookVerificationError && /no webhook secret/.test((e as Error).message));
+  }
+});
+
 test("webhooks: list, create, rotate, test, deliveries and delete on the team", async () => {
   const hook = { id: "wh_1", url: "https://hooks.example.com/c", events: ["capsule.ask"], createdAt: "2026-12-15T12:00:00Z" };
   const { cap, calls } = fakeApi((c) => {

@@ -59,11 +59,16 @@ def verify_webhook(
     clock = time.time() if now is None else now
     if abs(int(clock) - t) > tolerance_sec:
         raise WebhookVerificationError("webhook-timestamp is outside the tolerance (a replay, or a wrong clock)")
+    if not isinstance(secret, str):
+        raise WebhookVerificationError("no webhook secret: pass the whsec_... secret of the webhook")
     raw_secret = secret[len("whsec_") :] if secret.startswith("whsec_") else secret
     try:
         key = base64.b64decode(raw_secret, validate=True)
     except (binascii.Error, ValueError):
         raise WebhookVerificationError("the secret is not a webhook secret (whsec_...)") from None
+    if not key:
+        # An empty key is one anyone can sign with: an unset secret must refuse every delivery.
+        raise WebhookVerificationError("no webhook secret: pass the whsec_... secret of the webhook")
     raw = body.encode() if isinstance(body, str) else bytes(body)
     digest = hmac.new(key, msg_id.encode() + b"." + ts.encode() + b"." + raw, hashlib.sha256).digest()
     want = "v1," + base64.b64encode(digest).decode("ascii")

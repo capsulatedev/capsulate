@@ -1,21 +1,21 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.capsulatedev/capsulate",
-  "description": "Real Linux and Windows desktop VMs for AI agents: exec, files, computer-use and snapshots via MCP.",
+  "description": "Real Linux computers for AI agents, headless or desktop: exec, files, computer use and rollback.",
   "status": "active",
   "repository": {
     "url": "https://github.com/capsulatedev/capsulate",
     "source": "github",
     "subfolder": "apps/mcp"
   },
-  "version": "0.9.0",
+  "version": "0.9.1",
   "websiteUrl": "https://capsulate.dev",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@capsulate/mcp",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "transport": {
         "type": "stdio"
       },

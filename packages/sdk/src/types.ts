@@ -81,6 +81,12 @@ export interface CreateCapsuleOptions {
    * the applications read keys as. Typing (`capsule.type()`) writes any script whatever the layout. Linux desktops.
    */
   keyboard?: string;
+  /**
+   * A desktop's screen size (FEAT-111): one of {@link DesktopScreenSize} (`"1920x1080"`) or `{ width, height }`; a
+   * Windows desktop takes `WINDOWS_DESKTOP_SCREEN_SIZES`. Set before the launch answers and kept across restarts,
+   * wakes and snapshots; `capsule.setScreenSize()` changes it later. Left out, 1280x800. Android capsules answer 400.
+   */
+  screen?: DesktopScreenSize | { width: number; height: number };
   /** Your own SSH public key (desktop/headless); a password/key is generated otherwise. */
   ephemeralPublicKey?: string;
   /**
@@ -569,12 +575,19 @@ export interface UINode extends UIElement {
   children?: UINode[];
 }
 
+/** "screen": what is on the screen now; "all": every element, also those scrolled out or in closed menus. */
+export type UITreeScope = "screen" | "all";
+
 export interface UITreeResult {
   /** "atspi" (Linux) | "uia" (Windows) | "none" (daemon absent — degrade to pixels). */
   backend: string;
   roots: UINode[];
   nodeCount?: number;
   truncated?: boolean;
+  /** The scope the tree was taken in (absent from a capsule that predates it). */
+  scope?: UITreeScope;
+  /** How many elements of the listed windows a screen tree left out: scroll, or ask for scope "all". */
+  offscreen?: number;
   [key: string]: unknown;
 }
 
@@ -749,16 +762,34 @@ export interface ScreenSize {
   dpi?: number;
 }
 
-/** The phone's screen after a size change. */
+/**
+ * A desktop's screen sizes (FEAT-111), 96 dpi. 1280x800 is what a desktop starts at. Linux desktop images from 2.6.0
+ * change size live to any of them; a Windows desktop to `WINDOWS_DESKTOP_SCREEN_SIZES`.
+ */
+export type DesktopScreenSize =
+  | "1024x768"
+  | "1280x720"
+  | "1280x800"
+  | "1280x1024"
+  | "1366x768"
+  | "1440x900"
+  | "1600x900"
+  | "1680x1050"
+  | "1920x1080"
+  | "1920x1200"
+  | "2560x1440"
+  | "2560x1600";
+
+/** The screen after a size change: the phone's, or a Linux desktop's (FEAT-111). */
 export interface ScreenSizeResult {
   width: number;
   height: number;
   dpi: number;
-  /** The preset this size is, when it is one. */
+  /** The phone preset this size is, when it is one. */
   preset?: ScreenPreset;
-  /** False when the phone already had this size: nothing restarted. */
+  /** False when the screen already had this size: nothing changed. */
   changed: boolean;
-  /** How long the change took, until the screen showed the phone again. */
+  /** How long the change took: a few seconds on the phone, milliseconds on a desktop. */
   tookMs: number;
   [key: string]: unknown;
 }

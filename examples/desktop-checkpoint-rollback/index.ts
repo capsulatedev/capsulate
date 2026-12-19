@@ -19,7 +19,6 @@ if (!apiKey) {
 }
 
 const cap = new Capsulate({ apiKey });
-const MARKER = "/root/state.txt";
 
 // A desktop template, because checkpoint and rollback are what you want around computer use.
 // Everything below works on ubuntu-22.04-headless too, at half the boot time.
@@ -31,6 +30,13 @@ console.log(`launched ${box.id}`);
 const originalId = box.id;
 let checkpointId: string | undefined;
 try {
+  // The marker lives in the home folder of the user that runs commands, so the damage step below
+  // can overwrite it: on a desktop that is the desktop user (/home/capsulate; commands run as that
+  // user, and /root is closed to it), on a headless capsule it is root (/root).
+  const home = (await box.exec(["/bin/sh", "-lc", 'printf %s "$HOME"'])).stdout.trim();
+  if (!home.startsWith("/")) throw new Error(`no home folder for the command user (got "${home}")`);
+  const MARKER = `${home}/state.txt`;
+
   // 1. A known-good state.
   await box.writeFile(MARKER, "good\n");
   console.log(`before checkpoint: ${(await box.readFileText(MARKER)).trim()}`);
@@ -42,8 +48,15 @@ try {
 
   // 3. Break something. In a real run this is the risky step: an installer, a migration,
   //    an agent clicking through a settings dialog it does not understand.
-  await box.exec(["/bin/sh", "-lc", `echo broken > ${MARKER} && rm -rf /root/.config`]);
-  console.log(`after damage:      ${(await box.readFileText(MARKER)).trim()}`);
+  //    exec does not throw when the command fails; it returns the exit code. Check it, and check
+  //    that the damage landed: a rollback over an undamaged machine proves nothing.
+  const damage = await box.exec(["/bin/sh", "-lc", `echo broken > ${MARKER} && rm -rf ~/.config`]);
+  if (damage.exitCode !== 0) {
+    throw new Error(`the damage step failed (exit ${damage.exitCode}): ${damage.stderr.trim()}`);
+  }
+  const damaged = (await box.readFileText(MARKER)).trim();
+  console.log(`after damage:      ${damaged}`);
+  if (damaged !== "broken") throw new Error(`the damage did not land (marker reads "${damaged}")`);
 
   // 4. Roll back. The restored machine is a NEW capsule with a new id and a new address;
   //    the damaged one is destroyed unless you pass { destroyCurrent: false }.

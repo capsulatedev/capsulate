@@ -2,6 +2,14 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.1 (2026-12-20)
+
+- `verifyWebhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `undefined`) with `WebhookVerificationError`, so an unset environment variable refuses every delivery with the error the docs say to catch, not a Web Crypto `DataError` (SEC-202).
+- `screen` on `capsules.create()` and `capsule.setScreenSize()` / `capsules.setScreenSize(id, size)` (FEAT-111): a Linux desktop's screen at `"1920x1080"` or eleven other sizes from 1024x768 to 2560x1600 (`DESKTOP_SCREEN_SIZES`, type `DesktopScreenSize`), set before the launch answers or changed live in milliseconds, kept across restarts, wakes and snapshots. Needs desktop images from 2.6.0; older desktops answer 409 `screen_fixed`, a running recording `recording_running`. A Windows desktop changes size live too, to the seven sizes its display adapter offers at 100% scale, 1024x768 to 1920x1200 (`WINDOWS_DESKTOP_SCREEN_SIZES`, FEAT-111 round 2); the others answer 400.
+- `uiTree({ scope })` (FEAT-125): `"screen"`, the default for an interesting tree, lists only what is on the screen now and is far smaller and faster on a long page; `"all"` lists every element, also those scrolled out of view or in closed menus. `UITreeResult` gains `scope` and `offscreen` (how many elements a screen tree left out).
+- `formatUITree(tree)`, `formatMatches(result)` and `formatUIElement(el)` (FEAT-125): a UI tree or a find result as a short outline for a model to read, one element a line with its role, name, the point to click and the states that matter. A busy Chrome page goes from 1.56 MB of pretty JSON to about 10 KB.
+- `findAndClick()`, `clickText()` and `fillByName()` scroll an element that is outside its window's visible part into view before they click it, and say so when it cannot be scrolled there (FEAT-125); before, the click landed on whatever was at that point.
+
 ## 0.9.0 (2026-12-17)
 
 - `pen()` on a capsule and `capsules.pen(id, options)` (FEAT-76): a real tablet pen on a desktop, which drawing and handwriting apps read as a pen, not a mouse: pressure, tilt, hover, the eraser end and two barrel buttons. Give a path and a profile (pressure, taper, tilt, speed) that the server samples, or the samples themselves on their own times. Linux desktops from image 2.4.0, and Windows desktops (FEAT-78: Edge, Chrome, Windows Ink apps and Office). A screen without a pen answers 409 `pen_unavailable` with the reason; screen info's `pen` says what it honours.

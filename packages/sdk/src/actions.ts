@@ -7,7 +7,7 @@
 //   await capsule.runActions([
 //     { do: "click_element", selector: { name: "Save" } },
 //     { do: "type", text: "notes.txt" },
-//     { do: "key", keys: ["enter"], expect: { selector: { name: "Saved" }, timeoutMs: 3000 } },
+//     { do: "key", keys: ["Return"], expect: { selector: { name: "Saved" }, timeoutMs: 3000 } },
 //   ], { observe: "screenshot" });
 //
 // Commands and files mix in (Phase HYB): write the file through the API, then show it on the screen.

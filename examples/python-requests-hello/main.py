@@ -1,8 +1,8 @@
 """Launch a Capsulate capsule, run a command inside it, print the output, destroy it.
 
 The whole REST surface used here is four calls: POST /sessions, GET /sessions/{id},
-POST /sessions/{id}/exec, DELETE /sessions/{id}. There is no Python SDK yet and this
-file is the reason one is not urgent.
+POST /sessions/{id}/exec, DELETE /sessions/{id}. The Python SDK (pip install capsulate)
+wraps them; this file shows the calls without it.
 
     pip install requests
     export CAPSULATE_API_KEY="cap_live_..."

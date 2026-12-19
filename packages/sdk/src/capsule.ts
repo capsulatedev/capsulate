@@ -45,6 +45,7 @@ import type {
   PortForward,
   VolumeAttachResult,
   UITreeResult,
+  UITreeScope,
   ElementSelector,
   FindElementResult,
   WaitElementResult,
@@ -65,6 +66,8 @@ import type {
   WaitForOptions,
   WaitForResult,
   ScreenInfoResult,
+  DesktopScreenSize,
+  ScreenSizeResult,
   UIElement,
   TraceResult,
   RunResult,
@@ -208,7 +211,9 @@ export class Capsule {
   }
 
   // ---- deep computer-use (Phase CU): structured introspection + rich primitives ----
-  uiTree(opts?: { maxDepth?: number; window?: string; interesting?: boolean }): Promise<UITreeResult> {
+  /** The accessibility tree. `scope: "screen"` (the default for an interesting tree) lists what is on the screen now,
+   *  `"all"` every element; `offscreen` in the answer counts what a screen tree left out. */
+  uiTree(opts?: { maxDepth?: number; window?: string; interesting?: boolean; scope?: UITreeScope }): Promise<UITreeResult> {
     return I.uiTree(this.ctx.http, this.id, opts);
   }
   findElement(selector: ElementSelector, opts?: { limit?: number; window?: string }): Promise<FindElementResult> {
@@ -272,6 +277,14 @@ export class Capsule {
   /** The screen's size, the pointer and the active window. */
   screenInfo(): Promise<ScreenInfoResult> {
     return I.screenInfo(this.ctx.http, this.id);
+  }
+  /**
+   * Change a desktop's screen size live, `"1920x1080"` or `{ width, height }` (FEAT-111). Kept across restarts and
+   * snapshots. A Windows desktop takes `WINDOWS_DESKTOP_SCREEN_SIZES`; the phone of an Android capsule is
+   * `phone().setScreen()`.
+   */
+  setScreenSize(size: DesktopScreenSize | { width: number; height: number }): Promise<ScreenSizeResult> {
+    return I.setScreenSize(this.ctx.http, this.id, size);
   }
 
   // ---- live computer use (Phase LCU): the shared screen, handoff, narration, console links ----
@@ -354,9 +367,29 @@ export class Capsule {
     selector: ElementSelector,
     opts: { button?: MouseButton; count?: number; waitMs?: number; window?: string } = {},
   ): Promise<UIElement> {
-    const el = await this.locate(selector, { waitMs: opts.waitMs, window: opts.window });
+    const el = await this.inView(selector, await this.locate(selector, { waitMs: opts.waitMs, window: opts.window }), opts.window);
     await this.click(el.cx, el.cy, { button: opts.button, count: opts.count });
     return el;
+  }
+
+  /**
+   * An element scrolled out of its window (a long page or list) has its point outside the window, so a click there
+   * lands on something else. Scroll it into view, as a person would, and return it at its new place.
+   */
+  private async inView(selector: ElementSelector, el: UIElement, window?: string): Promise<UIElement> {
+    if (!el.states?.includes("offscreen")) return el;
+    try {
+      await this.elementAction("scroll_into_view", selector, { window });
+    } catch {
+      // checked below: the element is still out of view
+    }
+    const moved = (await this.findElement(selector, { limit: 1, window })).matches[0];
+    if (!moved || moved.states?.includes("offscreen")) {
+      throw new Error(
+        `the element matching ${JSON.stringify(selector)} is outside its window's visible part and could not be scrolled into view; scroll to it, then try again`,
+      );
+    }
+    return moved;
   }
 
   /** Click an element identified by its visible text/name. */
@@ -370,7 +403,8 @@ export class Capsule {
     value: string,
     opts: { waitMs?: number; window?: string; clear?: boolean } = {},
   ): Promise<UIElement> {
-    const el = await this.locate({ name, role: "text" }, { waitMs: opts.waitMs, window: opts.window });
+    const sel = { name, role: "text" };
+    const el = await this.inView(sel, await this.locate(sel, { waitMs: opts.waitMs, window: opts.window }), opts.window);
     await this.click(el.cx, el.cy, { count: opts.clear === false ? 1 : 3 });
     await this.type(value);
     return el;

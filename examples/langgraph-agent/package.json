@@ -1,0 +1,23 @@
+{
+  "name": "capsulate-example-langgraph-agent",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "A LangGraph.js ReAct agent that runs code on a Capsulate Linux machine through @capsulate/ai-tools.",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capsulate/ai-tools": "^0.9.1",
+    "@capsulate/sdk": "^0.9.1",
+    "@langchain/core": "^1.5.6",
+    "@langchain/langgraph": "^1.8.1",
+    "@langchain/openai": "^1.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

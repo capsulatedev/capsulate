@@ -9,8 +9,8 @@
 //   verify [--tag vX.Y.Z]           the four packages agree: one version (equal to the tag), the SDK
 //                                   range, repository, bins, publish access and apps/mcp/server.json
 //   workflows                       (public repository only) no workflow there runs on pull_request_target
-//                                   or workflow_run, and only release.yml and release-python.yml may ask
-//                                   for an OIDC token
+//                                   or workflow_run, and only release.yml, release-python.yml and
+//                                   release-openai-agents.yml may ask for an OIDC token
 //   pack [--expect <json>]          the integrity of each package's tarball (npm pack --dry-run); with
 //                                   --expect, fail unless each equals the one the verify job tested
 //   publish --tag <dist-tag>        npm publish each package the registry does not have yet, SDK first,
@@ -111,6 +111,8 @@ export function verify(root, { tag } = {}) {
       if (server) {
         if (m.mcpName !== server.name) problems.push(`${at}: mcpName is ${m.mcpName}, ${p.serverJson} name is ${server.name} (the MCP registry checks they match)`);
         if (version !== null && server.version !== version) problems.push(`${p.serverJson}: version is ${server.version}, expected ${version}`);
+        const description = typeof server.description === 'string' ? server.description : '';
+        if (description.length < 1 || description.length > 100) problems.push(`${p.serverJson}: description is ${description.length} characters, the MCP registry schema allows 1 to 100`);
         const npmEntries = (server.packages ?? []).filter((e) => e.registryType === 'npm' && e.identifier === p.name);
         if (npmEntries.length !== 1) problems.push(`${p.serverJson}: needs exactly one npm package entry for ${p.name}`);
         else if (version !== null && npmEntries[0].version !== version) problems.push(`${p.serverJson}: package ${p.name} version is ${npmEntries[0].version}, expected ${version}`);
@@ -122,8 +124,9 @@ export function verify(root, { tag } = {}) {
   return { ok, problems, version: ok ? version : null, distTag: ok ? distTagFor(version) : null };
 }
 
-// The workflows that may ask GitHub for an OIDC token: npm trusts release.yml, PyPI trusts release-python.yml (FEAT-33).
-export const OIDC_WORKFLOWS = ['release.yml', 'release-python.yml'];
+// The workflows that may ask GitHub for an OIDC token: npm trusts release.yml; PyPI trusts release-python.yml for
+// "capsulate" (FEAT-33) and release-openai-agents.yml for "capsulate-openai-agents" (FEAT-119).
+export const OIDC_WORKFLOWS = ['release.yml', 'release-python.yml', 'release-openai-agents.yml'];
 
 // The way TanStack's trusted publisher was abused on 2026-05-11: a pull_request_target run from a fork
 // wrote the cache that the release job then restored. Neither trigger belongs in the public repository,
@@ -138,7 +141,7 @@ export function checkWorkflows(root) {
     for (const trigger of ['pull_request_target', 'workflow_run']) {
       if (new RegExp(`\\b${trigger}\\b`).test(text)) problems.push(`.github/workflows/${f} runs on ${trigger}`);
     }
-    if (!OIDC_WORKFLOWS.includes(f) && /\bid-token\s*:\s*write\b/.test(text)) problems.push(`.github/workflows/${f} asks for id-token: write; only ${OIDC_WORKFLOWS.join(' and ')} may`);
+    if (!OIDC_WORKFLOWS.includes(f) && /\bid-token\s*:\s*write\b/.test(text)) problems.push(`.github/workflows/${f} asks for id-token: write; only ${OIDC_WORKFLOWS.join(', ')} may`);
   }
   return problems;
 }
@@ -314,7 +317,7 @@ async function main(argv) {
     case 'workflows': {
       const problems = checkWorkflows(root);
       if (problems.length) fail(problems);
-      console.log(`workflows: no pull_request_target or workflow_run; id-token only in ${OIDC_WORKFLOWS.join(' and ')}`);
+      console.log(`workflows: no pull_request_target or workflow_run; id-token only in ${OIDC_WORKFLOWS.join(', ')}`);
       return;
     }
     case 'pack': {

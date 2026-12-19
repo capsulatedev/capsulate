@@ -29,6 +29,7 @@ import type {
   PlayToMicResult,
   Care,
   UITreeResult,
+  UITreeScope,
   ElementSelector,
   FindElementResult,
   WaitElementResult,
@@ -38,6 +39,8 @@ import type {
   PixelResult,
   MenusResult,
   ScreenshotOptions,
+  DesktopScreenSize,
+  ScreenSizeResult,
   ElementAction,
   ElementActionOptions,
   ElementActionResult,
@@ -402,11 +405,14 @@ export async function playToMic(
 
 // ---- deep computer-use (Phase CU): structured introspection + rich primitives ----
 
-/** Capture the accessibility tree (AT-SPI on Linux / UIAutomation on Windows). */
+/**
+ * Capture the accessibility tree (AT-SPI on Linux / UIAutomation on Windows). `scope` is "screen" (what is on the
+ * screen now) or "all" (every element); without it an interesting tree is "screen" and the full one "all".
+ */
 export async function uiTree(
   http: Http,
   sessionId: string,
-  opts: { maxDepth?: number; window?: string; interesting?: boolean } = {},
+  opts: { maxDepth?: number; window?: string; interesting?: boolean; scope?: UITreeScope } = {},
 ): Promise<UITreeResult> {
   return http.post<UITreeResult>(`/sessions/${enc(sessionId)}/ui_tree`, { sessionId, ...opts });
 }
@@ -546,6 +552,68 @@ export async function waitFor(
 /** The screen's size, the pointer's position and the active window. */
 export async function screenInfo(http: Http, sessionId: string): Promise<ScreenInfoResult> {
   return http.post<ScreenInfoResult>(`/sessions/${enc(sessionId)}/screen`, { sessionId });
+}
+
+/** A desktop's screen sizes (FEAT-111), in the API's order: a Linux desktop takes every one. */
+export const DESKTOP_SCREEN_SIZES: readonly DesktopScreenSize[] = [
+  "1024x768",
+  "1280x720",
+  "1280x800",
+  "1280x1024",
+  "1366x768",
+  "1440x900",
+  "1600x900",
+  "1680x1050",
+  "1920x1080",
+  "1920x1200",
+  "2560x1440",
+  "2560x1600",
+];
+
+/**
+ * The sizes a Windows desktop takes (FEAT-111 round 2): the ones its display adapter offers, at 100% scale. The
+ * others answer 400.
+ */
+export const WINDOWS_DESKTOP_SCREEN_SIZES: readonly DesktopScreenSize[] = [
+  "1024x768",
+  "1280x800",
+  "1280x1024",
+  "1440x900",
+  "1680x1050",
+  "1920x1080",
+  "1920x1200",
+];
+
+/**
+ * `"1920x1080"` or `{ width, height }` as the API's `{ width, height }`. Which sizes exist is the server's to say (an
+ * unlisted size answers 400 with the list), so only the shape is checked here.
+ */
+export function desktopScreen(size: DesktopScreenSize | { width: number; height: number }, path: string): { width: number; height: number } {
+  if (typeof size === "string") {
+    const m = /^(\d+)x(\d+)$/.exec(size.trim());
+    if (m) return { width: Number(m[1]), height: Number(m[2]) };
+  } else if (size && Number.isInteger(size.width) && Number.isInteger(size.height)) {
+    return { width: size.width, height: size.height };
+  }
+  throw new CapsulateError(`screen size must be WIDTHxHEIGHT, one of ${DESKTOP_SCREEN_SIZES.join(", ")}`, {
+    status: 0,
+    request: { method: "POST", path },
+  });
+}
+
+/**
+ * Change a desktop's screen size live (FEAT-111): nothing restarts, the next screenshot, click and UI tree use the new
+ * size, and the size is kept across restarts and snapshots. A Windows desktop takes the sizes its display adapter
+ * offers (`WINDOWS_DESKTOP_SCREEN_SIZES`) at 100% scale. 409 `screen_fixed` on desktop images before 2.6.0,
+ * `recording_running` while a recording runs.
+ */
+export async function setScreenSize(
+  http: Http,
+  sessionId: string,
+  size: DesktopScreenSize | { width: number; height: number },
+): Promise<ScreenSizeResult> {
+  const path = `/sessions/${enc(sessionId)}/screen/size`;
+  return http.post<ScreenSizeResult>(path, { surface: "desktop", ...desktopScreen(size, path) });
 }
 
 /** The live structured action trace (Phase CU.5) — every interaction this run, in order. */

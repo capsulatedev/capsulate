@@ -10,7 +10,7 @@
 plain dicts typed by the ``TypedDict`` models in ``capsulate.models``, written from the API's OpenAPI document.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 from . import models  # noqa: E402
 from ._async.capsule import AsyncCapsule  # noqa: E402
@@ -19,13 +19,14 @@ from ._async.surfaces import AsyncBrowser, AsyncPhone  # noqa: E402
 from ._sync.capsule import Capsule  # noqa: E402
 from ._sync.client import Capsulate, Capsules  # noqa: E402
 from ._sync.surfaces import Browser, Phone  # noqa: E402
-from ._util import DESKTOP_SCREEN_SIZES  # noqa: E402
+from ._util import DESKTOP_SCREEN_SIZES, WINDOWS_DESKTOP_SCREEN_SIZES  # noqa: E402
 from .errors import CapsulateAuthError, CapsulateError, WebhookVerificationError  # noqa: E402
 from .types import HandbackResult, RunArtifact, RunReport, RunStep, Selector  # noqa: E402
 from .webhook import verify_webhook  # noqa: E402
 
 __all__ = [
     "DESKTOP_SCREEN_SIZES",
+    "WINDOWS_DESKTOP_SCREEN_SIZES",
     "AsyncBrowser",
     "AsyncCapsule",
     "AsyncCapsulate",

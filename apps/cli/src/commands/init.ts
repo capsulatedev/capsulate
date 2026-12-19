@@ -111,7 +111,16 @@ function teamName(teams: Array<{ id: string; name?: string }>): string | undefin
 /** What to tell the person after a launch was refused, beside the API's own message. */
 export function launchAdvice(err: unknown): string {
   if (!(err instanceof CapsulateError)) return "";
-  if (err.status === 402) return "Your credits are spent: buy a pack in the dashboard under Settings, Billing.";
+  if (err.status === 402) {
+    // BUG-187: a new account's free credits may be waiting, not spent.
+    if (/email confirmation/i.test(err.message)) {
+      return "Your free credits arrive when you confirm your email: open the link we sent at sign-up, then run `cap init` again.";
+    }
+    if (/held for review/i.test(err.message)) {
+      return "Your free credits are waiting for a quick review: write to hello@capsulate.dev, or buy a pack under Settings, Billing.";
+    }
+    return "Your credits are spent: buy a pack in the dashboard under Settings, Billing.";
+  }
   if (err.status === 403 && /concurrent capsule limit/i.test(err.message)) {
     return "Your plan runs one capsule at a time: `cap ls`, then `cap capsule destroy <id>`, then `cap init` again.";
   }

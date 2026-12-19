@@ -63,3 +63,41 @@ test("an element action that could not happen throws with its code", async () =>
     (e: unknown) => e instanceof CapsulateError && e.status === 422 && e.code === "not_found" && e.message === "no element matches the selector",
   );
 });
+
+test("findAndClick scrolls an element that is out of its window into view, then clicks its new place", async () => {
+  let scrolled = false;
+  const link = (cy: number, states: string[]) => ({ role: "link", name: "Footer", x: 1180, y: cy - 10, w: 40, h: 20, cx: 1200, cy, states });
+  const { cap, calls } = fakeApi((p) => {
+    if (p.endsWith("/sessions/s3")) return { status: 200, body: { sessionId: "s3", status: "ACTIVE" } };
+    if (p.includes("/element/scroll_into_view")) {
+      scrolled = true;
+      return { status: 200, body: { backend: "atspi", ok: true, method: "scroll" } };
+    }
+    if (p.includes("find")) {
+      const m = scrolled ? link(700, ["enabled"]) : link(17000, ["enabled", "offscreen"]);
+      return { status: 200, body: { backend: "atspi", count: 1, matches: [m] } };
+    }
+    return { status: 200, body: { ok: true } };
+  });
+  const c = await cap.capsules.get("s3");
+  const el = await c.findAndClick({ role: "link", name: "Footer" });
+  assert.equal(el.cy, 700);
+  const posts = calls.filter((x) => x.method === "POST").map((x) => x.path.replace("/sessions/s3/", ""));
+  assert.deepEqual(posts.slice(-3), ["element/scroll_into_view", posts[posts.length - 2], "click"]);
+  const click = calls.filter((x) => x.path.endsWith("/click")).pop()!;
+  assert.equal(click.body.y, 700);
+});
+
+test("findAndClick refuses an element it cannot bring into view instead of clicking outside the window", async () => {
+  const { cap, calls } = fakeApi((p) => {
+    if (p.endsWith("/sessions/s4")) return { status: 200, body: { sessionId: "s4", status: "ACTIVE" } };
+    if (p.includes("/element/")) return { status: 422, body: { error: "unsupported", message: "cannot scroll" } };
+    if (p.includes("find")) {
+      return { status: 200, body: { backend: "atspi", count: 1, matches: [{ role: "link", name: "Far", x: 0, y: 0, w: 10, h: 10, cx: 5, cy: 9000, states: ["offscreen"] }] } };
+    }
+    return { status: 200, body: { ok: true } };
+  });
+  const c = await cap.capsules.get("s4");
+  await assert.rejects(c.findAndClick({ name: "Far" }), /could not be scrolled into view/);
+  assert.equal(calls.some((x) => x.path.endsWith("/click")), false);
+});

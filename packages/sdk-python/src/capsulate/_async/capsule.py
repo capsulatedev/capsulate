@@ -508,9 +508,10 @@ class AsyncCapsule:
 
     # ---- reading the screen: the accessibility tree, OCR, windows ----
 
-    async def ui_tree(self, *, max_depth: Optional[int] = None, window: Optional[str] = None, interesting: Optional[bool] = None) -> UITreeResult:
-        """The accessibility tree (AT-SPI on Linux, UIAutomation on Windows)."""
-        res: UITreeResult = await self._input("/ui_tree", drop_none({"maxDepth": max_depth, "window": window, "interesting": interesting}))
+    async def ui_tree(self, *, max_depth: Optional[int] = None, window: Optional[str] = None, interesting: Optional[bool] = None, scope: Optional[str] = None) -> UITreeResult:
+        """The accessibility tree (AT-SPI on Linux, UIAutomation on Windows). scope "screen" (the default for an
+        interesting tree) lists what is on the screen now, "all" every element; offscreen counts what was left out."""
+        res: UITreeResult = await self._input("/ui_tree", drop_none({"maxDepth": max_depth, "window": window, "interesting": interesting, "scope": scope}))
         return res
 
     async def find_element(self, selector: Selector, *, limit: Optional[int] = None, window: Optional[str] = None) -> FindElementResult:
@@ -568,9 +569,9 @@ class AsyncCapsule:
         return res
 
     async def set_screen_size(self, size: ScreenSizeArg) -> ScreenSizeResult:
-        """Change a Linux desktop's screen size live: ``"1920x1080"``, ``(1920, 1080)`` or ``{"width", "height"}``
-        (FEAT-111). Kept across restarts and snapshots. Windows answers 409 ``screen_fixed``; the phone of an
-        Android capsule is ``capsule.phone.set_screen()``."""
+        """Change a desktop's screen size live: ``"1920x1080"``, ``(1920, 1080)`` or ``{"width", "height"}``
+        (FEAT-111). Kept across restarts and snapshots. A Windows desktop takes ``WINDOWS_DESKTOP_SCREEN_SIZES`` at
+        100% scale; the phone of an Android capsule is ``capsule.phone.set_screen()``."""
         path = self._p("/screen/size")
         res: ScreenSizeResult = await self._post("/screen/size", {"surface": "desktop", **desktop_screen(size, path)})
         return res

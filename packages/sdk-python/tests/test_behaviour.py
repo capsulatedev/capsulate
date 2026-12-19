@@ -335,6 +335,17 @@ def test_verify_webhook_refuses_a_forgery_a_replay_and_a_changed_body():
         verify_webhook("whsec_not base64!", VECTOR_HEADERS, VECTOR_BODY, now=1614265330)
 
 
+def test_verify_webhook_refuses_an_empty_or_missing_secret():
+    # An empty key is a key anyone can sign with: a secret that did not reach the process (an unset variable read
+    # with a "" default) must refuse every delivery, never accept one signed with b"".
+    body = '{"type":"capsule.ask","data":{}}'
+    sig = base64.b64encode(hmac.new(b"", b"msg_1.1797496000." + body.encode(), hashlib.sha256).digest()).decode()
+    headers = {"webhook-id": "msg_1", "webhook-timestamp": "1797496000", "webhook-signature": f"v1,{sig}"}
+    for secret in ("", "whsec_", None):
+        with pytest.raises(WebhookVerificationError, match="no webhook secret"):
+            verify_webhook(secret, headers, body, now=1797496000)  # type: ignore[arg-type]
+
+
 def test_verify_webhook_checks_what_it_signs():
     key = b"k" * 32
     body = b'{"type":"run.finished","timestamp":"2026-12-17T10:00:00Z","data":{"runId":"r-1"}}'

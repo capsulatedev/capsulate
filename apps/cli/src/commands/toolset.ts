@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type {
+  DesktopScreenSize,
   ElementAction,
   ElementActionResult,
   OpenKind,
@@ -14,6 +15,7 @@ import type {
   WindowActionResult,
   WindowInfo,
 } from "@capsulate/sdk";
+import { DESKTOP_SCREEN_SIZES, WINDOWS_DESKTOP_SCREEN_SIZES } from "@capsulate/sdk";
 import { withClient } from "./_shared.js";
 import { result, info, out, isJsonMode, trunc } from "../output.js";
 import { selectorFrom, describeSelector, type SelectorOpts } from "./computeruse.js";
@@ -28,6 +30,7 @@ import { selectorFrom, describeSelector, type SelectorOpts } from "./computeruse
 //   cap wait-for <id> absent --role dialog
 //   cap wait-for <id> screen_stable --stable-ms 800
 //   cap screen <id>
+//   cap screen-size <id> 1920x1080                   (a Linux or Windows desktop, FEAT-111)
 //   cap screen-size <id> tablet                      (an Android capsule's phone, FEAT-59)
 //   cap screen-size <id> --width 1080 --height 1920 --dpi 400
 
@@ -37,6 +40,9 @@ const OPEN_KINDS = ["url", "file", "app"];
 const WAIT_CONDITIONS = ["present", "absent", "enabled", "text", "window", "screen_stable"];
 const ELEMENT_CONDITIONS = ["present", "absent", "enabled"];
 const SCREEN_PRESETS = ["phone", "phone-large", "tablet", "tablet-landscape"];
+// A desktop's sizes (FEAT-111), as the API lists them; Windows takes some of them.
+const DESKTOP_SIZES: string[] = [...DESKTOP_SCREEN_SIZES];
+const WINDOWS_SIZES: string[] = [...WINDOWS_DESKTOP_SCREEN_SIZES];
 
 // The states that say how an element action went.
 const OUTCOME_STATES = ["checked", "expanded", "selected", "focused"];
@@ -183,28 +189,37 @@ export function registerToolset(program: Command): void {
     );
 
   program
-    .command("screen-size <id> [preset]")
+    .command("screen-size <id> [size]")
     .description(
-      `Change an Android capsule's phone screen: ${SCREEN_PRESETS.join(", ")}, or --width and --height (even, 320 to 2560) with --dpi (120 to 640, default 320). The screen goes dark for a few seconds.`,
+      `Change a screen's size. A Linux desktop: WIDTHxHEIGHT, one of ${DESKTOP_SIZES.join(", ")}, live in milliseconds and kept across restarts. A Windows desktop: one of ${WINDOWS_SIZES.join(", ")}, at 100% scale. An Android capsule's phone: ${SCREEN_PRESETS.join(", ")}, or --width and --height (even, 320 to 2560) with --dpi (120 to 640, default 320); the phone's screen goes dark for a few seconds.`,
     )
     .option("--width <px>", "The phone's width in pixels", (v) => parseInt(v, 10))
     .option("--height <px>", "The phone's height in pixels", (v) => parseInt(v, 10))
     .option("--dpi <n>", "The phone's density (default 320)", (v) => parseInt(v, 10))
-    .action((id: string, preset: string | undefined, local: { width?: number; height?: number; dpi?: number }, command: Command) =>
+    .action((id: string, size: string | undefined, local: { width?: number; height?: number; dpi?: number }, command: Command) =>
       withClient(command, async (client) => {
         const sized = local.width !== undefined || local.height !== undefined || local.dpi !== undefined;
-        if (preset && sized) throw new Error("Give a preset or --width and --height, not both.");
-        if (preset && !SCREEN_PRESETS.includes(preset)) throw new Error(`preset must be one of ${SCREEN_PRESETS.join(", ")}`);
-        if (!preset && (local.width === undefined || local.height === undefined)) {
-          throw new Error(`Give a preset (${SCREEN_PRESETS.join(", ")}) or --width and --height.`);
+        if (size && sized) throw new Error("Give a size or --width and --height, not both.");
+        if (size && /^\d+x\d+$/.test(size)) {
+          const r = await client.capsules.setScreenSize(id, size as DesktopScreenSize);
+          result(r, (d: ScreenSizeResult) =>
+            d.changed ? `✓ the desktop's screen is ${d.width}x${d.height}, after ${d.tookMs} ms` : `✓ the desktop's screen already was ${d.width}x${d.height}`,
+          );
+          return;
+        }
+        if (size && !SCREEN_PRESETS.includes(size)) {
+          throw new Error(`Give a desktop size (${DESKTOP_SIZES.join(", ")}) or a phone preset (${SCREEN_PRESETS.join(", ")}).`);
+        }
+        if (!size && (local.width === undefined || local.height === undefined)) {
+          throw new Error(`Give a desktop size such as 1920x1080, a phone preset (${SCREEN_PRESETS.join(", ")}), or --width and --height for the phone.`);
         }
         info("Changing the phone's screen size; the screen goes dark for a few seconds.");
         const r = await client.capsules
           .phone(id)
-          .setScreen(preset ? (preset as ScreenPreset) : { width: local.width!, height: local.height!, dpi: local.dpi });
+          .setScreen(size ? (size as ScreenPreset) : { width: local.width!, height: local.height!, dpi: local.dpi });
         result(r, (d: ScreenSizeResult) => {
-          const size = `${d.width}x${d.height} at ${d.dpi} dpi${d.preset ? ` (${d.preset})` : ""}`;
-          return d.changed ? `✓ the phone's screen is ${size}, after ${(d.tookMs / 1000).toFixed(1)} s` : `✓ the phone's screen already was ${size}`;
+          const shown = `${d.width}x${d.height} at ${d.dpi} dpi${d.preset ? ` (${d.preset})` : ""}`;
+          return d.changed ? `✓ the phone's screen is ${shown}, after ${(d.tookMs / 1000).toFixed(1)} s` : `✓ the phone's screen already was ${shown}`;
         });
       }),
     );

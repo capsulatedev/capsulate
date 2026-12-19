@@ -1,0 +1,20 @@
+{
+  "name": "capsulate-example-openai-computer-use",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "OpenAI computer use (the Responses API computer tool) on a Capsulate Ubuntu desktop.",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capsulate/sdk": "^0.9.1",
+    "openai": "^7.77.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

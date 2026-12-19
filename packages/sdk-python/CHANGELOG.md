@@ -2,6 +2,13 @@
 
 `capsulate` on PyPI, the Python SDK. Its version is its own; the calls follow the TypeScript SDK (`@capsulate/sdk`).
 
+## 0.1.1 (2026-12-20)
+
+- `verify_webhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `None`) with `WebhookVerificationError`. 0.1.0 decoded it to an empty HMAC key and accepted any delivery signed with that key, which anyone can make: a secret read as `os.environ.get("...", "")` while the variable was unset let forged deliveries through (SEC-202).
+- `ui_tree(scope=...)` (FEAT-125): `"screen"`, the default for an interesting tree, lists only what is on the screen now; `"all"` every element. The answer has `scope` and `offscreen` (how many elements a screen tree left out).
+- `set_screen_size()` and `screen=` on a Windows desktop: its seven sizes at 100% scale, `WINDOWS_DESKTOP_SCREEN_SIZES` (FEAT-111 round 2). Before, a Windows desktop answered 409 `screen_fixed`.
+- The README (the PyPI page) names only the capsules every team can launch: headless Linux, a Linux desktop, and an Android phone in early access after a first purchase (BUG-202, BUG-206).
+
 ## 0.1.0 (2026-12-17)
 
 The first release.

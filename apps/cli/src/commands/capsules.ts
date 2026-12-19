@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import type { DesktopScreenSize } from "@capsulate/sdk";
 import { readFileSync, writeFileSync } from "node:fs";
 import { withClient, parseKeyVals } from "./_shared.js";
 import { result, out, success, table, isJsonMode } from "../output.js";
@@ -41,6 +42,7 @@ export function registerCapsules(program: Command): void {
     .option("--timezone <zone>", "The computer's time zone, an IANA name (Asia/Tehran, Europe/Istanbul); Linux, Windows, Android")
     .option("--locale <locale>", "The computer's language and formats (fa_IR, tr_TR, ja_JP); Linux")
     .option("--keyboard <layout>", "The desktop's keyboard layout as XKB names it (ir, tr, de(nodeadkeys)); Linux desktops")
+    .option("--screen <WxH>", "A desktop's screen size, e.g. 1920x1080 (default 1280x800; Windows takes 7 of the sizes; `cap screen-size` changes it later)")
     .option("--allow <dest...>", "Network allowlist: the capsule reaches only these IPv4 addresses, CIDR ranges and domain names (e.g. pypi.org *.pythonhosted.org)")
     .option("--no-network", "Launch with no internet access (an empty allowlist)")
     .option("--persistent", "Keep this computer: no time limit, it sleeps when idle and wakes on the next call (Linux, teams with persistent computers)")
@@ -78,6 +80,7 @@ export function registerCapsules(program: Command): void {
     .option("--timezone <zone>", "Time zone, an IANA name (Linux, Windows, Android)")
     .option("--locale <locale>", "Language and formats, e.g. fa_IR (Linux)")
     .option("--keyboard <layout>", "Keyboard layout, e.g. ir (Linux desktops)")
+    .option("--screen <WxH>", "Screen size, e.g. 1920x1080 (desktops)")
     .option("--allow <dest...>", "Network allowlist (IPv4 addresses, CIDR ranges and domain names)")
     .option("--no-network", "No internet access (an empty allowlist)")
     .option("--persistent", "Persistent computer: sleeps when idle, wakes on the next call")
@@ -304,6 +307,7 @@ async function doLaunch(command: Command): Promise<void> {
       timezone?: string;
       locale?: string;
       keyboard?: string;
+      screen?: string;
       allow?: string[];
       network?: boolean;
       persistent?: boolean;
@@ -331,6 +335,7 @@ async function doLaunch(command: Command): Promise<void> {
       timezone: o.timezone,
       locale: o.locale,
       keyboard: o.keyboard,
+      screen: o.screen as DesktopScreenSize | undefined,
       egress,
       persistent: o.persistent || undefined,
       idleMinutes,

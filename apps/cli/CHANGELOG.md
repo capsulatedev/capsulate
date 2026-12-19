@@ -2,6 +2,11 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.1 (2026-12-20)
+
+- `cap screen-size <id> 1920x1080` and `--screen 1920x1080` on `cap launch` and `cap capsule create` (FEAT-111): a Linux desktop's screen at one of twelve sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). Phone presets and `--width`/`--height`/`--dpi` still change an Android capsule's phone. A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).
+- `cap init` says why a launch at 0 credits was refused when a new account's free credits are waiting: for the email confirmation (open the link, then run `cap init` again) or for a quick review (BUG-187, SEC-181).
+
 ## 0.9.0 (2026-12-17)
 
 - `cap pen <id> [points...]` (FEAT-76, FEAT-78): draw with a real tablet pen on a Linux or Windows desktop, with `--pressure`, `--taper`, `--tilt`, `--eraser`, `--hover`, `--buttons`, `--smooth`, `--speed`, or `--samples <file>` for a stroke's own samples. `--phone` draws with a stylus on an Android capsule's phone (FEAT-77).

@@ -8,8 +8,8 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple, Union
 
 from .errors import CapsulateError
 
-#: A Linux desktop's screen sizes (FEAT-111), in the API's order. Which sizes exist is the server's to say (an unlisted
-#: size answers 400 with the list), so only the shape is checked here.
+#: A desktop's screen sizes (FEAT-111), in the API's order: a Linux desktop takes every one. Which sizes exist is the
+#: server's to say (an unlisted size answers 400 with the list), so only the shape is checked here.
 DESKTOP_SCREEN_SIZES: Tuple[str, ...] = (
     "1024x768",
     "1280x720",
@@ -23,6 +23,17 @@ DESKTOP_SCREEN_SIZES: Tuple[str, ...] = (
     "1920x1200",
     "2560x1440",
     "2560x1600",
+)
+
+#: The sizes a Windows desktop takes (FEAT-111 round 2): the ones its display adapter offers, at 100% scale.
+WINDOWS_DESKTOP_SCREEN_SIZES: Tuple[str, ...] = (
+    "1024x768",
+    "1280x800",
+    "1280x1024",
+    "1440x900",
+    "1680x1050",
+    "1920x1080",
+    "1920x1200",
 )
 
 ScreenSizeArg = Union[str, Mapping[str, int], Tuple[int, int]]

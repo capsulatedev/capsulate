@@ -150,12 +150,13 @@ class Error(_ErrorBase, total=False):
 
 
 class CreateCapsuleRequestScreen(TypedDict):
-    """A Linux desktop's screen size: 1024x768, 1280x720, 1280x800, 1280x1024, 1366x768, 1440x900, 1600x900,
-    1680x1050, 1920x1080, 1920x1200, 2560x1440 or 2560x1600. A desktop starts at 1280x800 (the size computer-use
-    models click most accurately on); with screen it switches right after the take, before `onStart`, a
-    recording and the receipt's baseline. The capsule keeps the size after a restart, a wake and a launch from
-    its snapshot. Desktop image 2.6.0 and later; a snapshot of an older desktop keeps 1280x800 (screen info
-    shows the size it has). Other sizes, and screen on a capsule that is no Linux desktop, are a 400. Change it
+    """A desktop's screen size: on Linux 1024x768, 1280x720, 1280x800, 1280x1024, 1366x768, 1440x900, 1600x900,
+    1680x1050, 1920x1080, 1920x1200, 2560x1440 or 2560x1600; on Windows 1024x768, 1280x800, 1280x1024, 1440x900,
+    1680x1050, 1920x1080 or 1920x1200. A desktop starts at 1280x800 (the size computer-use models click most
+    accurately on); with screen it switches right after the take, before `onStart`, a recording and the
+    receipt's baseline. The capsule keeps the size after a restart, a wake and a launch from its snapshot.
+    Desktop image 2.6.0 and later; a snapshot of an older desktop keeps 1280x800 (screen info shows the size it
+    has). Other sizes, and screen on a capsule that is no desktop (or an Android capsule), are a 400. Change it
     later with `POST /sessions/{sessionId}/screen/size`."""
 
     width: int
@@ -218,12 +219,13 @@ class CreateCapsuleRequest(TypedDict, total=False):
     #: how the person's console and the applications read keys. Typing through the API writes any script whatever
     #: the layout. Linux desktops (Windows and Android answer 400 for now).
     keyboard: str
-    #: A Linux desktop's screen size: 1024x768, 1280x720, 1280x800, 1280x1024, 1366x768, 1440x900, 1600x900,
-    #: 1680x1050, 1920x1080, 1920x1200, 2560x1440 or 2560x1600. A desktop starts at 1280x800 (the size computer-use
-    #: models click most accurately on); with screen it switches right after the take, before `onStart`, a
-    #: recording and the receipt's baseline. The capsule keeps the size after a restart, a wake and a launch from
-    #: its snapshot. Desktop image 2.6.0 and later; a snapshot of an older desktop keeps 1280x800 (screen info
-    #: shows the size it has). Other sizes, and screen on a capsule that is no Linux desktop, are a 400. Change it
+    #: A desktop's screen size: on Linux 1024x768, 1280x720, 1280x800, 1280x1024, 1366x768, 1440x900, 1600x900,
+    #: 1680x1050, 1920x1080, 1920x1200, 2560x1440 or 2560x1600; on Windows 1024x768, 1280x800, 1280x1024, 1440x900,
+    #: 1680x1050, 1920x1080 or 1920x1200. A desktop starts at 1280x800 (the size computer-use models click most
+    #: accurately on); with screen it switches right after the take, before `onStart`, a recording and the
+    #: receipt's baseline. The capsule keeps the size after a restart, a wake and a launch from its snapshot.
+    #: Desktop image 2.6.0 and later; a snapshot of an older desktop keeps 1280x800 (screen info shows the size it
+    #: has). Other sizes, and screen on a capsule that is no desktop (or an Android capsule), are a 400. Change it
     #: later with `POST /sessions/{sessionId}/screen/size`.
     screen: CreateCapsuleRequestScreen
     #: Your own SSH public key; a password/key is generated otherwise.
@@ -515,7 +517,9 @@ class UIElement(TypedDict, total=False):
     cx: int
     #: center Y (click target)
     cy: int
-    #: Such as enabled, visible, focused, focusable, selected, checked, expanded
+    #: Such as enabled, visible, focused, focusable, selected, checked, expanded; occluded when another window
+    #: covers it, offscreen when it is not on the screen (scrolled out, in a closed menu): a click at its center
+    #: would land elsewhere
     states: List[str]
 
 
@@ -2410,6 +2414,11 @@ class UITreeResult(TypedDict, total=False):
     roots: List[UINode]
     nodeCount: int
     truncated: bool
+    #: The scope the tree was taken in (absent from a capsule that predates it).
+    scope: Literal['screen', 'all']
+    #: How many elements of the listed windows a `screen` tree left out. Scroll, or ask for scope `all`, to reach
+    #: them.
+    offscreen: int
 
 
 class FindElementResult(TypedDict, total=False):

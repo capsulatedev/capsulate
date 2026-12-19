@@ -3,7 +3,15 @@
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { CapsulateError, type Capsulate, type TouchContact } from "@capsulate/sdk";
+import {
+  CapsulateError,
+  DESKTOP_SCREEN_SIZES,
+  formatMatches,
+  formatUITree,
+  type Capsulate,
+  type DesktopScreenSize,
+  type TouchContact,
+} from "@capsulate/sdk";
 
 type TextResult = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -306,17 +314,20 @@ export function registerLiveTools(t: ToolKit) {
     {
       title: "Read the UI tree",
       description:
-        "Return the accessibility tree of a desktop capsule (AT-SPI on Linux, UI Automation on Windows): roles, names, values, states and screen rectangles with centers (cx, cy) you can click. Far cheaper and more exact than reading a screenshot.",
+        "Read what is on a desktop capsule's screen through its accessibility tree (AT-SPI on Linux, UI Automation on Windows), as an outline: one line per element with its role, name, value, the point to click (@x,y) and states such as focused, checked, disabled or occluded. Far cheaper and more exact than reading a screenshot. By default only what is on the screen now (scope 'screen'); the first line says how many elements are scrolled out of view. scope 'all' lists those too (also closed menus), and is larger and slower. To act on one element you can name, capsulate_click_element or capsulate_element is faster than reading the tree. format 'json' returns the raw tree with every box.",
       inputSchema: {
         sessionId: z.string(),
+        window: z.string().optional().describe("Only the window whose title contains this (smaller and faster)"),
+        scope: z.enum(["screen", "all"]).optional().describe("'screen' (default): what is on the screen; 'all': also what is scrolled out of view"),
         maxDepth: z.number().optional().describe("Depth limit (default the server's)"),
-        window: z.string().optional().describe("Only the window whose title contains this"),
         interesting: z.boolean().optional().describe("Only actionable or labelled nodes (default true)"),
+        format: z.enum(["text", "json"]).optional().describe("'text' (default): the outline; 'json': the raw tree"),
       },
     },
     async (a) => {
       try {
-        return ok(await cap.capsules.uiTree(a.sessionId, { maxDepth: a.maxDepth, window: a.window, interesting: a.interesting }));
+        const tree = await cap.capsules.uiTree(a.sessionId, { maxDepth: a.maxDepth, window: a.window, interesting: a.interesting, scope: a.scope });
+        return ok(a.format === "json" ? tree : formatUITree(tree));
       } catch (e) {
         return err(e);
       }
@@ -327,12 +338,20 @@ export function registerLiveTools(t: ToolKit) {
     "capsulate_find_element",
     {
       title: "Find UI elements",
-      description: "Find accessible elements by role / name / text in a desktop capsule. Each match has a center (cx, cy) to click.",
-      inputSchema: { sessionId: z.string(), ...selectorSchema, limit: z.number().optional(), window: z.string().optional() },
+      description:
+        "Find accessible elements by role / name / text in a desktop capsule, best first: on the screen and focused before scrolled out of view or under another window. Each match has the point to click (@x,y) and its box. format 'json' returns the raw matches.",
+      inputSchema: {
+        sessionId: z.string(),
+        ...selectorSchema,
+        limit: z.number().optional(),
+        window: z.string().optional(),
+        format: z.enum(["text", "json"]).optional().describe("'text' (default) or 'json'"),
+      },
     },
     async (a) => {
       try {
-        return ok(await cap.capsules.findElement(a.sessionId, selectorOf(a), { limit: a.limit, window: a.window }));
+        const r = await cap.capsules.findElement(a.sessionId, selectorOf(a), { limit: a.limit, window: a.window });
+        return ok(a.format === "json" ? r : formatMatches(r));
       } catch (e) {
         return err(e);
       }
@@ -561,6 +580,25 @@ export function registerLiveTools(t: ToolKit) {
     },
   );
 
+  server.registerTool(
+    "capsulate_set_screen_size",
+    {
+      title: "Change the desktop's screen size",
+      description: "Change a desktop capsule's screen size live: 1920x1080 and other sizes from 1024x768 to 2560x1600 on Linux, 1024x768, 1280x800, 1280x1024, 1440x900, 1680x1050, 1920x1080 or 1920x1200 on Windows (at 100% scale). Nothing restarts; the next screenshot, click and UI tree use the new size, and the size is kept across restarts and snapshots. Take a new screenshot after it: old coordinates may be off. Refused (screen_fixed) on Linux desktop images before 2.6.0, and (recording_running) while a recording runs. The phone of an Android capsule changes size with capsulate_phone's screen_size.",
+      inputSchema: {
+        sessionId: z.string(),
+        size: z.enum(DESKTOP_SCREEN_SIZES as unknown as [DesktopScreenSize, ...DesktopScreenSize[]]).describe("WIDTHxHEIGHT"),
+      },
+    },
+    async (a) => {
+      try {
+        return ok(await cap.capsules.setScreenSize(a.sessionId, a.size));
+      } catch (e) {
+        return err(e);
+      }
+    },
+  );
+
   // ---- the live shared screen: watch, take turns, narrate ----
 
   server.registerTool(
@@ -765,7 +803,7 @@ export const WORK_INSTRUCTIONS = [
 
 /** Guidance the MCP client shows the model: how to work on a screen a person watches. */
 export const LIVE_INSTRUCTIONS = [
-  "Capsulate gives you isolated cloud computers (capsules). Desktop capsules (templates with 'desktop' in the id) have a screen you drive with screenshot, click, type and key, plus the UI tree (capsulate_ui_tree, capsulate_find_element, capsulate_click_element, capsulate_element), which is faster and more exact than reading pixels. Start apps, files and URLs with capsulate_open, manage windows with capsulate_window, and wait with capsulate_wait_for instead of sleeping.",
+  "Capsulate gives you isolated cloud computers (capsules). Desktop capsules (templates with 'desktop' in the id) have a screen you drive with screenshot, click, type and key, plus the UI tree (capsulate_ui_tree, capsulate_find_element, capsulate_click_element, capsulate_element), which is faster and more exact than reading pixels. When you can name what to act on (a button's label, a field's name), act on it directly with capsulate_click_element or capsulate_element, or several steps at once with capsulate_run_actions; read capsulate_ui_tree when you need to learn what is on the screen, narrowed with window when you know the app. Start apps, files and URLs with capsulate_open, manage windows with capsulate_window, and wait with capsulate_wait_for instead of sleeping.",
   "A person can watch a desktop capsule live. Call capsulate_console_link and share or open the URL. While they watch: narrate each step with capsulate_say; prefer capsulate_click_element and capsulate_element over guessed coordinates; release the screen with capsulate_control action 'release' when you finish.",
   "When you need the person (a sign in, a CAPTCHA, a payment, a judgement call), call capsulate_handoff with a clear note and wait. Never type passwords, card numbers or other secrets yourself. If an input returns human_in_control, the person holds the screen: call capsulate_wait_for_handback and retry.",
 ].join("\n");

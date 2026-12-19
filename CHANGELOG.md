@@ -2,6 +2,15 @@
 
 All four packages share a version.
 
+## 0.9.1 (2026-12-20)
+
+- Security (SEC-202): `verifyWebhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `undefined`) with `WebhookVerificationError`, so an unset environment variable refuses every delivery instead of failing with a Web Crypto `DataError`. The Python SDK had the worse form of this bug (0.1.0 accepted a delivery signed with an empty key); `capsulate` 0.1.1 fixes it.
+- Reading the screen is fast and small (FEAT-125): `uiTree({ scope })` lists only what is on the screen by default (`"all"` for every element) and says how many elements it left out; `formatUITree()` and `formatMatches()` turn a tree or a find result into a short outline, one element a line with the point to click. `capsulate_ui_tree` and `capsulate_find_element` in the MCP server and ai-tools answer with that outline (a busy Chrome page from 1.56 MB of JSON to about 10 KB; `format: "json"` gives the raw tree). `findAndClick()`, `clickText()` and `fillByName()` scroll an element that is out of view into view before they click.
+- Screen size (FEAT-111): `screen` on a launch and `setScreenSize()`, `cap screen-size` and `--screen`, `capsulate_set_screen_size`: a Linux desktop at twelve sizes from 1024x768 to 2560x1600, a Windows desktop at its seven sizes up to 1920x1200 at 100% scale, changed live and kept across restarts and snapshots.
+- `cap init` says why a launch at 0 credits was refused while a new account's free credits wait for the email confirmation or a quick review (BUG-187).
+- The MCP registry description and the MCP server's README offer Linux computers, headless or with a desktop, and no longer promise Windows desktops to every team (BUG-206).
+- Python: `capsulate` 0.1.1 (SEC-202, `ui_tree(scope=...)`, Windows screen sizes, a README that names only the capsules every team can launch) and the first release of `capsulate-openai-agents` 0.1.0, Capsulate sandboxes for the OpenAI Agents SDK, ship from the same commit, each with its own changelog.
+
 ## 0.9.0 (2026-12-17)
 
 - Pen, touch and held keys on Linux and Windows desktops and the phone of an Android capsule (FEAT-76, FEAT-77, FEAT-78, FEAT-90): a real tablet pen with pressure, tilt, hover, the eraser end and barrel buttons, which drawing and handwriting apps read as a pen, and a touch screen with one to ten fingers (`tap`, `double_tap`, `long_press`, `swipe`, `pinch`, `rotate`, or each finger's own path). `pen()` and `touch()` in the SDK (`phone.pen()` and `phone.touch()` on the phone), `cap pen` and `cap touch`, `capsulate_pen` and `capsulate_touch` in the MCP server and ai-tools. A key or chord can be held down: `key(keys, { holdMs })`, `cap key --hold-ms`, `holdMs` on the key tools.

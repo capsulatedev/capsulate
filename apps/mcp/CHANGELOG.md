@@ -2,6 +2,12 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.1 (2026-12-20)
+
+- `capsulate_set_screen_size` and `screen` on `capsulate_launch` (FEAT-111): a Linux desktop at 1920x1080 or eleven other sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).
+- `capsulate_ui_tree` answers with a short outline, one element a line with the point to click (@x,y) and the states that matter, instead of pretty JSON, and reads only what is on the screen unless `scope: "all"` (FEAT-125): a busy Chrome page from 1.56 MB (about 490,000 tokens) to about 10 KB. `window` narrows it to one app; `format: "json"` returns the raw tree. `capsulate_find_element` answers the same way, best match first, and a `ui_tree` step in `capsulate_run_actions` is reported as an outline. The instructions tell the agent to act on an element it can name instead of reading the whole tree.
+- The MCP registry description and the README offer Linux computers, headless or with a desktop, and no longer promise Windows desktops, which are not open to every team yet (BUG-206).
+
 ## 0.9.0 (2026-12-17)
 
 - `capsulate_pen` (FEAT-76, FEAT-77, FEAT-78): a real tablet pen with pressure, tilt, hover, the eraser and barrel buttons on Linux and Windows desktops, or with `phone: true` a stylus on an Android capsule's phone; `capsulate_screen_info` says what the pen honours.

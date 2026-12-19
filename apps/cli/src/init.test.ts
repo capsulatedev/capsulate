@@ -176,6 +176,9 @@ test("the free tier's size refusal is recognised, and refusals get advice", () =
   assert.equal(isFreeTierSizeRefusal(apiErr(403, "not permitted by team policy: concurrent capsule limit reached (1)")), false);
   assert.equal(isFreeTierSizeRefusal(new Error("not part of the free tier")), false);
   assert.match(launchAdvice(apiErr(402, "insufficient credits to start a new session")), /Settings, Billing/);
+  // BUG-187: free credits that wait for the email or a review are not "spent".
+  assert.match(launchAdvice(apiErr(402, "insufficient credits to start a new session: the welcome credits wait for the email confirmation")), /confirm your email/);
+  assert.match(launchAdvice(apiErr(402, "insufficient credits to start a new session: the welcome credits are held for review")), /hello@capsulate\.dev/);
   assert.match(launchAdvice(apiErr(403, "not permitted by team policy: concurrent capsule limit reached (1)")), /cap capsule destroy/);
   assert.match(launchAdvice(apiErr(503, "no capacity")), /try again/);
 });

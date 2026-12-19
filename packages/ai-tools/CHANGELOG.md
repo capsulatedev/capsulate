@@ -2,6 +2,12 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.9.1 (2026-12-20)
+
+- `capsulate_set_screen_size` and `screen` on `capsulate_launch_capsule` (FEAT-111): a Linux desktop at 1920x1080 or eleven other sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).
+- `capsulate_ui_tree` answers with a short outline, one element a line with the point to click, instead of the JSON tree, and reads only what is on the screen unless `scope: "all"` (FEAT-125): a busy Chrome page from 1.56 MB (about 490,000 tokens) to about 10 KB. `window` narrows it to one app; `format: "json"` returns the raw tree. `capsulate_find_element` answers the same way and takes `window`.
+- The LangChain tools pass a text answer through as it is, instead of quoting it as JSON.
+
 ## 0.9.0 (2026-12-17)
 
 - `capsulate_pen` (FEAT-76, FEAT-77, FEAT-78): a real tablet pen with pressure, tilt, hover, the eraser and barrel buttons on Linux and Windows desktops, or with `phone: true` a stylus on an Android capsule's phone. A capsule without a pen answers `pen_unavailable` with why.

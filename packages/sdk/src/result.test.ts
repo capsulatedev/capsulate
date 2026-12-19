@@ -1,7 +1,8 @@
 // FEAT-43: a run's result and the recording policy, over a fake fetch.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Capsulate } from "./index.js";
+import { Capsulate, DESKTOP_SCREEN_SIZES, WINDOWS_DESKTOP_SCREEN_SIZES } from "./index.js";
+import type { DesktopScreenSize } from "./index.js";
 
 function fakeApi(body: unknown) {
   const calls: string[] = [];
@@ -186,4 +187,34 @@ test("recordFps and recordings.start({ fps }) are sent when set", async () => {
   assert.deepEqual(sent[2]!.body, { fps: 30 });
   assert.equal(started.fps, 30);
   assert.equal(sent[3]!.body, undefined);
+});
+
+// FEAT-111: a Linux desktop's screen size rides the launch and the screen size verb with surface "desktop".
+test("screen on create() and setScreenSize() send the desktop's width and height", async () => {
+  const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    sent.push({ path: new URL(String(input)).pathname, body: init?.body ? JSON.parse(String(init.body)) : {} });
+    return new Response(JSON.stringify({ sessionId: "sess-1", status: "ACTIVE", width: 1920, height: 1080, dpi: 96, changed: true, tookMs: 12 }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", screen: "1920x1080" });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop", screen: { width: 2560, height: 1440 } });
+  await cap.capsules.create({ template: "ubuntu-22.04-desktop" });
+  const r = await cap.capsules.setScreenSize("sess-1", "1920x1080");
+  assert.deepEqual(sent[0]!.body.screen, { width: 1920, height: 1080 });
+  assert.deepEqual(sent[1]!.body.screen, { width: 2560, height: 1440 });
+  assert.equal("screen" in sent[2]!.body, false);
+  assert.equal(sent[3]!.path, "/api/v1/sessions/sess-1/screen/size");
+  assert.deepEqual(sent[3]!.body, { surface: "desktop", width: 1920, height: 1080 });
+  assert.equal(r.changed, true);
+  assert.equal(DESKTOP_SCREEN_SIZES.includes("1920x1080"), true);
+  // A Windows desktop takes 7 of them, in the same order (FEAT-111 round 2).
+  assert.deepEqual(DESKTOP_SCREEN_SIZES.filter((s) => WINDOWS_DESKTOP_SCREEN_SIZES.includes(s)), [...WINDOWS_DESKTOP_SCREEN_SIZES]);
+  assert.equal(WINDOWS_DESKTOP_SCREEN_SIZES.length, 7);
+  assert.equal(WINDOWS_DESKTOP_SCREEN_SIZES.includes("1366x768"), false);
+  await assert.rejects(cap.capsules.setScreenSize("sess-1", "big" as DesktopScreenSize), /WIDTHxHEIGHT/);
+  assert.equal(sent.length, 4);
 });

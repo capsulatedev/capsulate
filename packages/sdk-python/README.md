@@ -1,11 +1,11 @@
 # capsulate (Python)
 
-The official Python SDK for [Capsulate](https://capsulate.dev): isolated cloud computers for AI agents and
-developers. Each capsule is its own virtual machine (headless Linux, a Linux desktop, a Windows desktop or an Android
-phone) that starts from a warm pool: a headless one answers its first command in under half a second at the median
-(December 2026), a Linux desktop in just over a second. Run commands, read and write files, drive the desktop, a
-browser and a phone, hand the screen to a person, save and roll back its state, learn a job once as a skill and run it
-again.
+The official Python SDK for [Capsulate](https://capsulate.dev): isolated cloud computers for AI agents and developers.
+Each capsule is its own virtual machine (headless Linux, a Linux desktop, or an Android phone in early access after a
+first purchase) that starts from a warm pool: a headless one answers its first command in under half a second at the
+median (December 2026), a Linux desktop in just over a second. Run commands, read and write files, drive the desktop,
+a browser and a phone, hand the screen to a person, save and roll back its state, learn a job once as a skill and run
+it again.
 
 It has the calls of the TypeScript SDK (`@capsulate/sdk`), a blocking client and an asyncio client with the same
 methods, and typed answers generated from the API's OpenAPI document. Python 3.9 or newer; one dependency, `httpx`.

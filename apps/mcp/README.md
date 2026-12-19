@@ -2,8 +2,8 @@
 
 The Capsulate [Model Context Protocol](https://modelcontextprotocol.io) server.
 Give Claude Code, Claude Desktop, Cursor, Windsurf, Antigravity, any MCP client, the ability
-to launch and drive isolated cloud computers ("capsules"), including real Linux and Windows
-desktops that a person can watch live and take over.
+to launch and drive isolated cloud computers ("capsules"), headless or with a real Linux desktop
+that a person can watch live and take over.
 
 ## Setup
 
@@ -62,6 +62,7 @@ For a self-hosted or non-default deployment, also set
 | --- | --- |
 | `capsulate_screenshot` | See the screen (returns an image; `format: "jpeg"`, a `scale` or a region make it smaller) |
 | `capsulate_screen_info` | The screen's size, the pointer and the active window |
+| `capsulate_set_screen_size` | Change a desktop's screen size live, such as 1920x1080 (Linux, or Windows at its seven sizes; kept across restarts and snapshots) |
 | `capsulate_phone` | The phone of an Android capsule: screenshot, tap, swipe, type in any script, back, home, its element tree, in the phone's own pixels |
 | `capsulate_click` / `capsulate_move` / `capsulate_drag` / `capsulate_scroll` | Pointer |
 | `capsulate_type` / `capsulate_key` | Keyboard |

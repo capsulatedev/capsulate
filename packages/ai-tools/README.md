@@ -132,8 +132,9 @@ const tools = capsulateToolSpecs({ apiKey: process.env.CAPSULATE_API_KEY }).map(
 
 ## Python (LlamaIndex, CrewAI, LangChain)
 
-There is no Python SDK yet, but the API is one HTTP call. A full runnable version is in
-[`examples/python-requests-hello`](../../examples/python-requests-hello).
+The Python SDK, `pip install capsulate`, has the calls of `@capsulate/sdk` (see the
+[Python page](https://docs.capsulate.dev/python)). Without it, the API is one HTTP call; a full runnable
+version is in [`examples/python-requests-hello`](../../examples/python-requests-hello).
 
 ```python
 import os, requests
@@ -166,6 +167,7 @@ def run_in_sandbox(code: str) -> str:
 | `capsulate_read_file` | Read a UTF-8 text file from the capsule |
 | `capsulate_screenshot` | Screenshot of a desktop capsule as base64 PNG (or JPEG, scaled, or a region) with width and height |
 | `capsulate_screen_info` | The screen's size, the pointer and the active window |
+| `capsulate_set_screen_size` | Change a desktop's screen size live, such as 1920x1080 (Linux, or Windows at its seven sizes; kept across restarts and snapshots) |
 | `capsulate_phone` | The phone of an Android capsule: screenshot, tap, swipe, type in any script, back, home, its element tree, in the phone's own pixels |
 | `capsulate_ui_tree` | The desktop's accessibility tree: real elements with role, name, value, bounds and states |
 | `capsulate_find_element` | Find elements by role, name, text or state; each match has a click-ready center |

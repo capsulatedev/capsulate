@@ -1,0 +1,22 @@
+{
+  "name": "capsulate-example-mastra-agent",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "A Mastra agent that works on a Capsulate Linux machine through @capsulate/ai-tools.",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capsulate/ai-tools": "^0.9.1",
+    "@capsulate/sdk": "^0.9.1",
+    "@mastra/core": "^1.91.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

@@ -3,7 +3,7 @@
 // motion) and stops at the first that fails, then returns one report and, if asked, a look at the end.
 
 import { z } from "zod";
-import type { BrowserSnapshot, RunActionsResult, RunStepResult } from "@capsulate/sdk";
+import { formatUITree, type BrowserSnapshot, type RunActionsResult, type RunStepResult, type UITreeResult } from "@capsulate/sdk";
 import { penSummary, touchSummary, type ToolKit } from "./tools-live.js";
 import { outline } from "./tools-browser.js";
 
@@ -11,6 +11,7 @@ type Content = { type: "text"; text: string } | { type: "image"; data: string; m
 
 const MAX_DETAIL = 4000; // characters of one step's result in the report
 const MAX_IMAGES = 3; // screenshots attached (the last ones)
+const MAX_TREE = 16000; // characters of a UI tree in the report (about 4,000 tokens; the outline says what it cut)
 
 function clip(s: string, n = MAX_DETAIL) {
   return s.length > n ? `${s.slice(0, n)}... (${s.length - n} more characters)` : s;
@@ -63,6 +64,8 @@ function detail(s: RunStepResult): string {
       return "\n" + clip(outline(r as BrowserSnapshot));
     case "browser_text":
       return "\n" + clip(String(r.text ?? ""));
+    case "ui_tree":
+      return "\n" + formatUITree(r as UITreeResult, { maxChars: MAX_TREE });
     case "browser_eval":
       return compact(r.value);
     case "find_element":

@@ -14,7 +14,16 @@
 // anywhere; you bring your own framework. See the README for per-framework one-liners.
 
 import { z, type ZodTypeAny } from "zod";
-import { Capsulate, CapsulateError, type CapsulateOptions, type TouchContact } from "@capsulate/sdk";
+import {
+  Capsulate,
+  CapsulateError,
+  DESKTOP_SCREEN_SIZES,
+  formatMatches,
+  formatUITree,
+  type CapsulateOptions,
+  type DesktopScreenSize,
+  type TouchContact,
+} from "@capsulate/sdk";
 import { phoneToolSpec, PHONE_GUIDANCE } from "./phone.js";
 
 export interface ToolSpec<P extends ZodTypeAny = ZodTypeAny> {
@@ -112,8 +121,12 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
         timezone: z.string().max(64).optional().describe("The computer's time zone, an IANA name such as Asia/Tehran (Linux, Windows, Android)"),
         locale: z.string().max(16).optional().describe("The computer's language and formats, such as fa_IR, tr_TR or ja_JP (Linux)"),
         keyboard: z.string().max(48).optional().describe("The desktop's keyboard layout as XKB names it, such as ir or tr (Linux desktops)"),
+        screen: z
+          .enum(DESKTOP_SCREEN_SIZES as unknown as [DesktopScreenSize, ...DesktopScreenSize[]])
+          .optional()
+          .describe("A desktop's screen size, such as 1920x1080 (default 1280x800), set before the capsule is handed over and kept across restarts and snapshots; capsulate_set_screen_size changes it later. Linux desktop images from 2.6.0; a Windows desktop takes 1024x768, 1280x800, 1280x1024, 1440x900, 1680x1050, 1920x1080 or 1920x1200."),
       }),
-      execute: async ({ template, size, skill, allow, persistent, idleMinutes, record, recordFps, receipt, timezone, locale, keyboard }) => {
+      execute: async ({ template, size, skill, allow, persistent, idleMinutes, record, recordFps, receipt, timezone, locale, keyboard, screen }) => {
         if (!template && !skill) return { ok: false, error: "bad_request", message: "give template, or skill" };
         if (idleMinutes !== undefined && !persistent) {
           return { ok: false, error: "bad_request", message: "idleMinutes needs persistent: true" };
@@ -131,6 +144,7 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
           timezone,
           locale,
           keyboard,
+          screen,
         });
         return {
           sessionId: c.id,
@@ -213,21 +227,24 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
     {
       name: "capsulate_ui_tree",
       description:
-        "Get the desktop's accessibility tree (real UI elements with role, name, value, on-screen bounds and states), far more reliable than guessing pixel coordinates. Set interesting=true for just the actionable/labelled elements.",
+        "Read what is on the desktop's screen through its accessibility tree, as an outline: one line per element with role, name, value, the point to click (@x,y) and states (focused, checked, disabled, occluded). Far more reliable than guessing pixel coordinates. By default only what is on the screen now (scope 'screen'); the first line says how many elements are scrolled out of view, and scope 'all' lists those too. To act on an element you can name, capsulate_click_element is faster than reading the tree. format 'json' returns the raw tree.",
       parameters: z.object({
         sessionId: z.string(),
+        window: z.string().optional().describe("limit to a window whose title contains this (smaller and faster)"),
+        scope: z.enum(["screen", "all"]).optional().describe("'screen' (default): what is on the screen; 'all': also what is scrolled out of view"),
         interesting: z.boolean().optional().describe("only actionable/labelled elements (default true)"),
-        window: z.string().optional().describe("limit to a window whose title contains this"),
         maxDepth: z.number().optional(),
+        format: z.enum(["text", "json"]).optional().describe("'text' (default): the outline; 'json': the raw tree"),
       }),
-      execute: async ({ sessionId, interesting, window, maxDepth }) => {
-        return cap.capsules.uiTree(sessionId, { interesting: interesting ?? true, window, maxDepth });
+      execute: async ({ sessionId, interesting, window, maxDepth, scope, format }) => {
+        const tree = await cap.capsules.uiTree(sessionId, { interesting: interesting ?? true, window, maxDepth, scope });
+        return format === "json" ? tree : formatUITree(tree);
       },
     },
     {
       name: "capsulate_find_element",
       description:
-        "Find UI elements on the desktop matching a selector (any of role/name/text/state). Each match has a click-ready center (cx, cy). Prefer this over pixel hunting.",
+        "Find UI elements on the desktop matching a selector (any of role/name/text/state), best first: on the screen before scrolled out of view or under another window. Each match has the point to click (@x,y). Prefer this over pixel hunting. format 'json' returns the raw matches.",
       parameters: z.object({
         sessionId: z.string(),
         role: z.string().optional().describe("e.g. button, text, menu item, link"),
@@ -236,9 +253,12 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
         exact: z.boolean().optional(),
         state: z.string().optional().describe("e.g. enabled, visible, focused"),
         limit: z.number().optional(),
+        window: z.string().optional().describe("limit to a window whose title contains this"),
+        format: z.enum(["text", "json"]).optional().describe("'text' (default) or 'json'"),
       }),
-      execute: async ({ sessionId, role, name, text, exact, state, limit }) => {
-        return cap.capsules.findElement(sessionId, { role, name, text, exact, state }, { limit });
+      execute: async ({ sessionId, role, name, text, exact, state, limit, window, format }) => {
+        const r = await cap.capsules.findElement(sessionId, { role, name, text, exact, state }, { limit, window });
+        return format === "json" ? r : formatMatches(r);
       },
     },
     {
@@ -827,6 +847,15 @@ export function capsulateToolSpecs(clientOrOpts: Capsulate | CapsulateOptions): 
       parameters: z.object({ sessionId: z.string() }),
       execute: async ({ sessionId }) => cap.capsules.screenInfo(sessionId),
     },
+    {
+      name: "capsulate_set_screen_size",
+      description: "Change a desktop capsule's screen size live: 1920x1080 and other sizes from 1024x768 to 2560x1600 on Linux, 1024x768, 1280x800, 1280x1024, 1440x900, 1680x1050, 1920x1080 or 1920x1200 on Windows (at 100% scale). Nothing restarts; the next screenshot, click and UI tree use the new size, and the size is kept across restarts and snapshots. Take a new screenshot after it: old coordinates may be off. Refused (screen_fixed) on Linux desktop images before 2.6.0, and (recording_running) while a recording runs. The phone of an Android capsule changes size with capsulate_phone's screen_size.",
+      parameters: z.object({
+        sessionId: z.string(),
+        size: z.enum(DESKTOP_SCREEN_SIZES as unknown as [DesktopScreenSize, ...DesktopScreenSize[]]).describe("WIDTHxHEIGHT"),
+      }),
+      execute: async ({ sessionId, size }) => cap.capsules.setScreenSize(sessionId, size),
+    },
     // ---- the phone of an Android capsule (FEAT-44) ----
     (() => {
       const phone = phoneToolSpec(cap);
@@ -1087,7 +1116,10 @@ export function capsulateLangChainSpecs(clientOrOpts: Capsulate | CapsulateOptio
     name: s.name,
     description: s.description,
     schema: s.parameters,
-    func: async (args: any) => JSON.stringify(await s.execute(args)),
+    func: async (args: any) => {
+      const r = await s.execute(args);
+      return typeof r === "string" ? r : JSON.stringify(r);
+    },
   }));
 }
 

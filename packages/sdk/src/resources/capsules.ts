@@ -36,6 +36,7 @@ import type {
   PlayToMicResult,
   Care,
   UITreeResult,
+  UITreeScope,
   ElementSelector,
   FindElementResult,
   WaitElementResult,
@@ -56,6 +57,8 @@ import type {
   WaitForOptions,
   WaitForResult,
   ScreenInfoResult,
+  DesktopScreenSize,
+  ScreenSizeResult,
   TraceResult,
   RunResult,
   Snapshot,
@@ -117,6 +120,8 @@ export class Capsules {
     if (opts.timezone) body.timezone = opts.timezone;
     if (opts.locale) body.locale = opts.locale;
     if (opts.keyboard) body.keyboard = opts.keyboard;
+    // FEAT-111: a Linux desktop's screen size, set before the launch answers.
+    if (opts.screen !== undefined) body.screen = I.desktopScreen(opts.screen, "/sessions");
     if (opts.ephemeralPublicKey) body.ephemeralPublicKey = opts.ephemeralPublicKey;
     // An empty list is a policy too (no network), so only a missing one is left out.
     if (opts.egress) body.egress = { allow: [...(opts.egress.allow ?? [])] };
@@ -274,7 +279,7 @@ export class Capsules {
   // ── deep computer-use (Phase CU) ──
   uiTree(
     sessionId: string,
-    opts?: { maxDepth?: number; window?: string; interesting?: boolean },
+    opts?: { maxDepth?: number; window?: string; interesting?: boolean; scope?: UITreeScope },
   ): Promise<UITreeResult> {
     return I.uiTree(this.ctx.http, sessionId, opts);
   }
@@ -344,6 +349,10 @@ export class Capsules {
   }
   screenInfo(sessionId: string): Promise<ScreenInfoResult> {
     return I.screenInfo(this.ctx.http, sessionId);
+  }
+  /** Change a Linux desktop's screen size live, `"1920x1080"` or `{ width, height }` (FEAT-111). */
+  setScreenSize(sessionId: string, size: DesktopScreenSize | { width: number; height: number }): Promise<ScreenSizeResult> {
+    return I.setScreenSize(this.ctx.http, sessionId, size);
   }
   trace(sessionId: string): Promise<TraceResult> {
     return I.getTrace(this.ctx.http, sessionId);
