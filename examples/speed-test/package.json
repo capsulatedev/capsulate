@@ -1,0 +1,22 @@
+{
+  "name": "capsulate-example-speed-test",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Time create, first command and snapshot on Capsulate from your own machine.",
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.6"
+  },
+  "dependencies": {
+    "@capsulate/sdk": "^0.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

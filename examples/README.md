@@ -1,11 +1,12 @@
 # Capsulate examples
 
-Sixteen small programs you can copy and run. Each folder has its own README with what it does,
+Seventeen small programs you can copy and run. Each folder has its own README with what it does,
 how long it takes, and what it costs in credits with the arithmetic written out.
 
 | Example | What it shows | Language |
 | --- | --- | --- |
 | [python-requests-hello](./python-requests-hello) | The REST API with nothing but `requests`: launch, wait, exec, destroy | Python |
+| [speed-test](./speed-test) | Times create, first command and snapshot from your own machine, round after round, with median and p95 | TypeScript |
 | [openai-agents-sandbox](./openai-agents-sandbox) | An OpenAI Agents SDK `SandboxAgent` whose shell and file tools run on a Capsulate Linux computer | Python |
 | [ts-agent-loop](./ts-agent-loop) | An agent that drives a capsule, using the Vercel AI SDK v5 and `@capsulate/ai-tools` | TypeScript |
 | [langgraph-agent](./langgraph-agent) | A LangGraph.js ReAct agent that writes and runs code on a Linux capsule through the LangChain tool specs | TypeScript |
