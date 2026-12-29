@@ -2,6 +2,15 @@
 
 `capsulate` on PyPI, the Python SDK. Its version is its own; the calls follow the TypeScript SDK (`@capsulate/sdk`).
 
+## 0.1.2 (2026-12-29)
+
+- `runs.task(words, model=..., session_id=... | capsule=..., limits=...)` (FEAT-140, decision 95): a model does a job in plain words on a capsule's screen, on the Capsulate model (`{"provider": "capsulate"}`) or the team's own Anthropic key by name (`{"provider": "anthropic", "key": "ANTHROPIC_KEY"}`, with `"agent": "claude-code"` for Claude Code inside a Linux desktop). `runs.reply(run_id, answer)` answers its question, `runs.models()` says which models the team may use, and `runs.start()` takes `task`, `model`, `capsule` and `limits`. Types `RunModel`, `RunLimits`, `RunUsage`, `RunModelOptions`; `Run` has `task`, `model`, `usage`, `report`, `freeRun`.
+- `runs.task()` takes the team's own OpenAI key too: `{"provider": "openai", "key": "OPENAI_KEY"}`.
+- `set_env()` is typed as it answers: `EnvSetResult` has `applied` (how many variables the call set), not `count`, which the API does not send (BUG-222).
+- `UndoResult` has `variablesLeftOut`: the names of the variables an undo's fresh copy did not get, since variable values are kept in memory only (SEC-213). Set them again on the copy.
+- `runs.task(..., env=..., files=..., files_dir=...)`: the task's variables (in a new capsule's launch body, or as secret variables on a running one) and files (`TaskFile`: `{"name", "content"}`, at most 5 of 10 MiB, copied to a running capsule's desktop before the model starts and named in the task), as the TypeScript SDK (FEAT-140). Refused with `ValueError` before any call when files go with a capsule the run launches.
+- The typed answers follow the API spec of 25 December: `DemoStartRun` and `DemoRunView` (demo links that start a skill run, FEAT-140), `TeamRunLimits` (a team's task limits), `TypeSecretRequest`, `TypeSecretResult` and `Secret` (team secrets typed by name, FEAT-30), and the persistent computer and restore fields of FEAT-107 and SEC-214.
+
 ## 0.1.1 (2026-12-20)
 
 - `verify_webhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `None`) with `WebhookVerificationError`. 0.1.0 decoded it to an empty HMAC key and accepted any delivery signed with that key, which anyone can make: a secret read as `os.environ.get("...", "")` while the variable was unset let forged deliveries through (SEC-202).

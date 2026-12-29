@@ -2,6 +2,12 @@
 
 `@capsulate/cli` (the `cap` command). The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.2 (2026-12-29)
+
+- `cap task "<words>" --capsule <id> | --template <id>` (FEAT-140, decision 95): a model does the job on the capsule, on the Capsulate model (`--model capsulate`, the default) or the team's own Anthropic key (`--model anthropic --key <NAME>`, with `--claude-code` to have Claude Code do it inside the desktop), with `--max-minutes`, `--max-steps`, `--max-credits` and `-w` to follow it. `cap runs reply <runId> <answer>` answers its question, `cap runs models` says which models the team may use, and `cap runs get` and `wait` show a task's report and token use.
+- `cap task --model openai --key <NAME>` runs the task on the team's own OpenAI key; `cap runs models` names it.
+- `cap task -e KEY=VALUE`, `--env-file` and `--file <path...>` (FEAT-140): the task's variables (a new capsule gets them at launch, a running one as secrets) and files copied to the desktop before the model starts (`--files-dir`; files need `--capsule`).
+
 ## 0.9.1 (2026-12-20)
 
 - `cap screen-size <id> 1920x1080` and `--screen 1920x1080` on `cap launch` and `cap capsule create` (FEAT-111): a Linux desktop's screen at one of twelve sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). Phone presets and `--width`/`--height`/`--dpi` still change an Android capsule's phone. A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).

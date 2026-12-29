@@ -54,10 +54,10 @@ const cap = new Capsulate({
   apiKey,
   baseUrl: process.env.CAPSULATE_BASE_URL,
   teamId: process.env.CAPSULATE_TEAM_ID,
-  userAgent: "capsulate-mcp/0.9.1",
+  userAgent: "capsulate-mcp/0.9.2",
 });
 
-const server = new McpServer({ name: "capsulate", version: "0.9.1" }, { instructions: `${WORK_INSTRUCTIONS}
+const server = new McpServer({ name: "capsulate", version: "0.9.2" }, { instructions: `${WORK_INSTRUCTIONS}
 ${LIVE_INSTRUCTIONS}
 ${BROWSER_INSTRUCTIONS}
 ${ACTIONS_INSTRUCTIONS}

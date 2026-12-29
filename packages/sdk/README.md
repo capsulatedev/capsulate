@@ -43,6 +43,36 @@ await c.destroy();
 A headless capsule comes from a warm pool: on production it answers its first command 0.46 s after the
 launch call at the median (December 2026, measured from Türkiye), a Linux desktop 1.1 s.
 
+## Tasks: a model does the job (0.9.2)
+
+Give a desktop capsule a job in plain words, with its variables and files, and a model does it on the screen. Each
+action is a step of the run; a question from the model waits for your answer.
+
+```ts
+import { readFile } from "node:fs/promises";
+
+const box = await cap.capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+const t = await cap.runs.task("Total the invoices in the sheet and write the sum in cell D1", {
+  sessionId: box.id,
+  model: { provider: "capsulate" },               // or your own key by its saved name:
+  // model: { provider: "anthropic", key: "ANTHROPIC_KEY" }, with agent: "claude-code" for Claude Code in the desktop
+  env: { SHEET_PASSWORD: process.env.SHEET_PASSWORD! },   // set as secret variables before the model starts
+  files: [{ name: "invoices.xlsx", content: await readFile("invoices.xlsx") }],   // copied to ~/Desktop
+  limits: { maxMinutes: 10, maxCredits: 50 },
+});
+let r = await cap.runs.wait(t.runId);
+if (r.status === "needs_input") {               // r.waiting.question
+  await cap.runs.reply(r.runId, "Only December's");
+  r = await cap.runs.wait(r.runId);
+}
+console.log(r.report, r.usage);
+```
+
+`capsule: { templateId, size, env }` instead of `sessionId` launches a fresh desktop for the task and destroys it
+afterwards unless `keep`. Files need a running capsule. `runs.models()` says which models your team may use now:
+tasks run where the server has them switched on, and the Capsulate model, paid in credits, opens after a first
+purchase (`runs.models()` also says when a new account's free run is open).
+
 ## Launch options (0.8.0)
 
 ```ts
@@ -106,6 +136,7 @@ never crosses the network unencrypted. To allow plain `http://` elsewhere, pass
     Agent Skills folder (`SKILL.md`) plus `capsulate/skill.json` (environment, inputs, procedures, checks, traps).
   - `capsules.launch({ skill })` starts its environment; `runActions` takes `{ do: "use", procedure, args }`.
   - `runs.{start,get,list,continue,cancel}` run a procedure in the background and wait for your answers; `inbox.list()`.
+  - `runs.{task,reply,models}` (0.9.2): a model does a job in plain words on a capsule, with its variables and files.
   - `lessons.{start,note,pause,resume,finish,discard,digest,draft,onCapsule,addAudio}`: a person teaches on the shared
     screen (each click joined to the element it hit, passwords masked, optionally video and voice), or the AI teaches
     itself toward a goal; the digest is what your AI reads to write the skill.

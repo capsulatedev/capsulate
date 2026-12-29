@@ -238,7 +238,10 @@ class CreateCapsuleRequest(TypedDict, total=False):
     #: Keep this computer: no time limit, it goes to sleep after `idleMinutes` without use and wakes on the next
     #: call to it (a command, a file, computer use, a console token or a console link). Asleep, only its disk and
     #: memory are billed (`capsule.storage`). Linux only, and only for a team whose plan includes persistent
-    #: computers (support turns them on); otherwise `403`.
+    #: computers (support turns them on); otherwise `403`. A wake counts toward the team's `maxConcurrent` and may
+    #: go over it by `maxPersistent` (see `GET /limits`); past that it answers `403`. When a plan ends, the team
+    #: keeps its persistent computers, but those beyond the new `maxPersistent` (the newest first) stay asleep and
+    #: their wake answers `403` until the team deletes one or takes a plan that includes them.
     persistent: bool
     #: With persistent, minutes without use before the computer sleeps (default 15). A running command, a run, a
     #: lesson, a console or SSH connection, or a busy guest keeps it awake.
@@ -281,13 +284,14 @@ class EgressPolicy(TypedDict):
     destinations listed; everything else is dropped on the node, including connections the guest opened before
     the capsule was handed out. An empty list takes the capsule off the internet. Leave `egress` out for the
     default network (the internet, minus private ranges, cloud metadata and outbound SMTP, which no capsule can
-    reach and no list can open). Names: the capsule resolves names only through the node, whatever resolver it
-    asks, and only the names the list holds (anything else is answered REFUSED, so DNS cannot carry data out
-    either). A listed name opens the addresses it resolves to for at least five minutes and as long as the
-    answer's TTL (capped at one hour); connections opened meanwhile keep working after that. A list of addresses
-    and ranges only resolves no names. Not affected: the console, computer use, the shared screen and replies to
-    connections made into the capsule. A launch the region cannot enforce a list for is refused with
-    `unavailable`, never started without it."""
+    reach and no list can open). A restore (a launch with `snapshotId`) that leaves `egress` out keeps the list
+    of the capsule the snapshot was taken from; send `egress` to set another. Names: the capsule resolves names
+    only through the node, whatever resolver it asks, and only the names the list holds (anything else is
+    answered REFUSED, so DNS cannot carry data out either). A listed name opens the addresses it resolves to for
+    at least five minutes and as long as the answer's TTL (capped at one hour); connections opened meanwhile
+    keep working after that. A list of addresses and ranges only resolves no names. Not affected: the console,
+    computer use, the shared screen and replies to connections made into the capsule. A launch the region cannot
+    enforce a list for is refused with `unavailable`, never started without it."""
 
     #: IPv4 addresses (`203.0.113.7`), CIDR ranges (`203.0.113.0/24`), domain names (`pypi.org`, that name only)
     #: and wildcards (`*.pythonhosted.org`, every name below it, not the name itself), at most 64 after duplicates
@@ -341,7 +345,7 @@ class Capsule(_CapsuleBase, total=False):
     #: without it has an RDP console, a separate session.
     sharedScreen: bool
     #: A persistent computer (see `CreateCapsuleRequest.persistent`). While it sleeps its status is `SUSPENDED`;
-    #: any call to it wakes it.
+    #: any call to it wakes it, within the team's plan and its cap plus its persistent allowance.
     persistent: bool
     #: With persistent, minutes without use before it sleeps.
     idleMinutes: int
@@ -423,7 +427,8 @@ class EnvRequest(_EnvRequestBase, total=False):
 
 
 class EnvSetResult(TypedDict, total=False):
-    count: int
+    #: How many variables the call set.
+    applied: int
 
 
 class SessionIdBody(TypedDict):
@@ -1323,6 +1328,62 @@ class Webhook(TypedDict, total=False):
     previousSecretValidUntil: str
 
 
+class _TypeSecretRequestBase(TypedDict):
+    #: The secret's name in the team.
+    name: str
+
+
+class TypeSecretRequest(_TypeSecretRequestBase, total=False):
+    #: A screenshot after typing; the field shows dots for a password.
+    screenshot: bool
+    screenshotDelayMs: int
+    #: Only the desktop.
+    surface: Literal['desktop']
+
+
+class TypeSecretResult(TypedDict, total=False):
+    ok: bool
+    name: str
+    kind: Literal['password', 'totp']
+    screenshot: ScreenshotResult
+
+
+class Secret(TypedDict, total=False):
+    """A team secret, as the team reads it. It never has a value."""
+
+    id: str
+    name: str
+    kind: Literal['password', 'totp']
+    allowedDomains: List[str]
+    #: Whose capsules may type it: the team's owners and admins, or every member.
+    useBy: Literal['admins', 'members']
+    createdAt: str
+    updatedAt: str
+    #: When it was last typed into a capsule.
+    lastUsedAt: str
+    useCount: int
+
+
+class _SecretRequestBase(TypedDict):
+    name: str
+    kind: Literal['password', 'totp']
+    #: The password, or the TOTP seed (base32 or an otpauth://totp link). Never answered.
+    value: str
+    #: Exact hosts (`github.com`), `http://` for plain http; no wildcards.
+    allowedDomains: List[str]
+
+
+class SecretRequest(_SecretRequestBase, total=False):
+    #: Whose capsules may type it. Typing it lets that person read it in their own capsule.
+    useBy: Literal['admins', 'members']
+
+
+class SecretUpdate(TypedDict, total=False):
+    value: str
+    allowedDomains: List[str]
+    useBy: Literal['admins', 'members']
+
+
 class _WebhookRequestBase(TypedDict):
     #: An https URL on a public host.
     url: str
@@ -1365,7 +1426,19 @@ class TeamRecording(TypedDict, total=False):
     recordRuns: Union[bool, None]
 
 
-class UndoResult(TypedDict):
+class TeamRunLimits(TypedDict, total=False):
+    #: The most one run's tokens may cost on the Capsulate model (1 credit is 1 US cent).
+    perRunCredits: Union[int, None]
+    #: The most the team's runs on the Capsulate model may cost in a UTC day, together.
+    perDayCredits: Union[int, None]
+    #: One task's minutes of work, on any model.
+    perRunMinutes: Union[int, None]
+    #: What the team's runs on the Capsulate model reserved or spent today (UTC). A running run counts the most it
+    #: may spend until it ends.
+    todayCredits: float
+
+
+class _UndoResultBase(TypedDict):
     #: The capsule that was undone; it is destroyed in the background.
     undone: str
     #: The fresh capsule that replaces it.
@@ -1373,6 +1446,12 @@ class UndoResult(TypedDict):
     resultUrl: str
     #: The fresh capsule's launch answer, as `POST /sessions` gives it (credentials included).
     capsule: Dict[str, Any]
+
+
+class UndoResult(_UndoResultBase, total=False):
+    #: The names of the variables the fresh copy did not get: ones set after the launch, and the launch's own after
+    #: a restart of the platform, since their values are kept in memory only. Left out when the copy got every one.
+    variablesLeftOut: List[str]
 
 
 class RecordingList(TypedDict):
@@ -1639,6 +1718,7 @@ class CreateDemoRequest(_CreateDemoRequestBase, total=False):
     #: starts the demo, for example `http://localhost:8080` for an app the snapshot starts on boot. Empty or absent
     #: leaves the desktop as it boots. A headless template, or another scheme, is a 400.
     startUrl: str
+    startRun: DemoStartRun
 
 
 class DemoLink(TypedDict, total=False):
@@ -1660,6 +1740,7 @@ class DemoLink(TypedDict, total=False):
     snapshotId: str
     #: The page the visitor's capsule browser opens on start (desktops; absent when none).
     startUrl: str
+    startRun: DemoStartRun
     createdAt: str
 
 
@@ -1674,11 +1755,57 @@ class DemoSession(TypedDict, total=False):
     durationSeconds: int
     startedAt: str
     endedAt: str
+    #: The run the link's `startRun` began on this visitor's capsule (absent when none).
+    runId: str
+
+
+class _DemoStartRunBase(TypedDict):
+    #: The skill's name or `skl_` id.
+    skill: str
+
+
+class DemoStartRun(_DemoStartRunBase, total=False):
+    """A run of one of the team's saved skills, started on each visitor's capsule as soon as it exists, as the
+    link's owner. The visitor reads its progress at `GET /public/demo-sessions/{demoSessionId}/run`: the lines
+    its `say` steps said and the names of the checks it passed, never a step's own result. A run that waits (a
+    question, or a step that failed) is cancelled, since nobody is there to answer it. Send `{}` or `null` to
+    clear it. The skill must be the team's: a name it does not have is a 400."""
+
+    #: The procedure to run (default `main`).
+    procedure: str
+    #: The procedure's inputs, at most 8 KB as JSON.
+    inputs: Dict[str, Any]
+    #: Destroy the visitor's capsule a few seconds after the run ends, so a visit costs only the run's seconds.
+    #: Absent or false leaves the capsule to the visitor until the link's `ttlMinutes`.
+    endCapsule: bool
+
+
+class DemoRunViewLines(TypedDict, total=False):
+    #: A line a `say` step said (at most 300 characters).
+    text: str
+    state: Literal['doing', 'done', 'checked', 'failed']
+    #: The names of the checks that passed in this part.
+    checks: List[str]
+
+
+class DemoRunView(TypedDict, total=False):
+    """A visitor's view of the run a demo link started. Nothing of a step but what the run said."""
+
+    #: A run that waited or was cancelled reads as failed.
+    status: Literal['running', 'succeeded', 'failed']
+    lines: List[DemoRunViewLines]
+    #: Steps run so far; send it back as `seen` to wait for the next one.
+    done: int
+    workMs: int
+    startedAt: str
+    finishedAt: str
 
 
 class DemoLaunchRequest(TypedDict, total=False):
     #: Visitor email (required only when the demo link sets requireEmail).
     email: str
+    #: The human check's token, needed by the links of the try-it box on capsulate.dev.
+    turnstileToken: str
 
 
 class DemoLaunchResult(TypedDict, total=False):
@@ -1694,6 +1821,8 @@ class DemoLaunchResult(TypedDict, total=False):
     name: str
     #: The page the capsule's browser is opening, full screen (desktop links with a `startUrl`).
     startUrl: str
+    #: The run the link's `startRun` began (absent when the link has none).
+    runId: str
 
 
 class _TeamSummaryBase(TypedDict):
@@ -2166,6 +2295,8 @@ class RunRequest(TypedDict, total=False):
     teamId: str
     #: The capsule to run on (or launch).
     sessionId: str
+    #: The skill to run. With a task, its procedure prepares the capsule first (for example opens the file the task
+    #: is about), then the model starts in the same run.
     skill: str
     #: Default the current version.
     version: int
@@ -2177,9 +2308,82 @@ class RunRequest(TypedDict, total=False):
     frames: Dict[str, Frame]
     #: Start the skill's environment for the run.
     launch: bool
-    #: With launch, keep the capsule after the run.
+    #: With launch or capsule, keep the capsule after the run.
     keep: bool
     label: str
+    #: A job in plain words for model to do, instead of steps. The model's short notes between its actions become
+    #: say steps of the run.
+    task: str
+    model: RunModel
+    #: For a task without sessionId, launch a capsule for it (the body `POST /sessions` takes, without teamId).
+    #: Destroyed after the run unless keep.
+    capsule: Dict[str, Any]
+    limits: RunLimits
+
+
+class _RunModelBase(TypedDict):
+    #: capsulate is paid in credits; anthropic and openai are the team's own key.
+    provider: Literal['capsulate', 'anthropic', 'openai']
+
+
+class RunModel(_RunModelBase, total=False):
+    """Who runs a task's model. The key is named, never sent."""
+
+    #: A model id; left out, the default for the provider (claude-opus-5-6, or gpt-6.2-sol for openai).
+    name: str
+    #: The name of the team's model key (provider anthropic or openai).
+    key: str
+    #: Claude Code does the task inside a Linux capsule with the team's Anthropic key, instead of the Capsulate
+    #: agent.
+    agent: Literal['claude-code']
+
+
+class RunLimits(TypedDict, total=False):
+    maxMinutes: int
+    #: For a task, its model's actions.
+    maxSteps: int
+    #: The most a task's tokens may cost on the Capsulate model.
+    maxCredits: int
+
+
+class RunUsage(TypedDict, total=False):
+    """What a task's model used. tokenCredits is charged only on the Capsulate model; the capsule's time is billed
+    as always."""
+
+    modelCalls: int
+    inputTokens: int
+    outputTokens: int
+    cacheReadTokens: int
+    cacheWriteTokens: int
+    tokenCredits: int
+    #: The most this run's tokens may cost on the Capsulate model, fixed as it starts (the server's ceiling,
+    #: lowered by the team's limits, the run's own maxCredits and the balance).
+    ceilingCredits: int
+    #: This run's minutes of work, under the server's, the team's and the run's own limit.
+    maxMinutes: int
+
+
+class RunModelOptionsCapsulate(TypedDict, total=False):
+    available: bool
+    #: Why the Capsulate model is not open to the team now.
+    reason: str
+    models: List[str]
+    #: Charged over the model's list price per token.
+    marginPercent: int
+    #: The most one run's tokens may cost.
+    ceilingCredits: int
+    #: The team's next task on the Capsulate model is the account's one free run.
+    freeRun: bool
+    minutes: int
+    steps: int
+
+
+class RunModelOptions(TypedDict, total=False):
+    #: Tasks are switched on on this server.
+    on: bool
+    capsulate: RunModelOptionsCapsulate
+    #: A task's minutes of work on any model, under the team's own limit; a run may ask for less.
+    maxMinutes: int
 
 
 class RunStepRecord(TypedDict, total=False):
@@ -2187,7 +2391,7 @@ class RunStepRecord(TypedDict, total=False):
     where: str
     i: int
     do: str
-    kind: Literal['replayed', 'asked', 'checked', 'fixed', 'skipped', 'failed']
+    kind: Literal['replayed', 'model', 'asked', 'checked', 'fixed', 'skipped', 'failed']
     ok: bool
     error: str
     ms: int
@@ -2234,6 +2438,13 @@ class Run(_RunBase, total=False):
     inputs: Dict[str, Any]
     startedBy: str
     label: str
+    task: str
+    model: RunModel
+    usage: RunUsage
+    #: A task's last words (at most 2 KB).
+    report: str
+    #: The account's one free run on the Capsulate model; its tokens are not charged.
+    freeRun: bool
     steps: List[RunStepRecord]
     replayed: int
     asked: int
@@ -2524,7 +2735,8 @@ class _LimitsBase(TypedDict):
     capsuleTypes: List[str]
     #: Minutes a capsule runs before it ends and is deleted; 0 means no limit.
     lifetimeMinutes: int
-    #: Persistent computers the team may keep; 0 means none.
+    #: Persistent computers the team may keep; 0 means none. After a plan ends, the ones beyond this number (the
+    #: newest first) are kept but stay asleep.
     maxPersistent: int
 
 
@@ -2534,7 +2746,8 @@ class Limits(_LimitsBase, total=False):
     #: Capsule families the team may launch only after a purchase, even where `capsuleTypes` lets them through:
     #: `android` (a template id starting `android-`) on the free tier. Absent when none.
     paidOnly: List[str]
-    #: Capsules the team may run at once; absent means no cap.
+    #: Capsules the team may run at once; absent means no cap. Waking a persistent computer may go over it by
+    #: `maxPersistent`.
     maxConcurrent: int
 
 
@@ -2601,7 +2814,10 @@ __all__ = [
     'DemoLaunchRequest',
     'DemoLaunchResult',
     'DemoLink',
+    'DemoRunView',
+    'DemoRunViewLines',
     'DemoSession',
+    'DemoStartRun',
     'DestroyResult',
     'DigestStep',
     'DragRequest',
@@ -2677,6 +2893,10 @@ __all__ = [
     'RunChangesCounts',
     'RunContinueRequest',
     'RunFileChange',
+    'RunLimits',
+    'RunModel',
+    'RunModelOptions',
+    'RunModelOptionsCapsulate',
     'RunOutcome',
     'RunPackageChange',
     'RunRecording',
@@ -2689,6 +2909,7 @@ __all__ = [
     'RunStepResult',
     'RunTotals',
     'RunUndo',
+    'RunUsage',
     'RunWaiting',
     'ScreenInfoResult',
     'ScreenInfoResultCursor',
@@ -2697,6 +2918,9 @@ __all__ = [
     'ScreenshotRequest',
     'ScreenshotResult',
     'ScrollRequest',
+    'Secret',
+    'SecretRequest',
+    'SecretUpdate',
     'SessionIdBody',
     'SessionUsage',
     'ShareRequest',
@@ -2733,6 +2957,7 @@ __all__ = [
     'Surface',
     'TeamMember',
     'TeamRecording',
+    'TeamRunLimits',
     'TeamSummary',
     'Template',
     'TouchCaps',
@@ -2743,6 +2968,8 @@ __all__ = [
     'TraceEvent',
     'TraceResult',
     'TypeRequest',
+    'TypeSecretRequest',
+    'TypeSecretResult',
     'UIElement',
     'UINode',
     'UITreeResult',

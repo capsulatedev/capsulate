@@ -117,7 +117,7 @@ goes quiet or releases.
 | --- | --- |
 | `capsulate_lesson` | Learn a job on a capsule: a person teaches on the shared screen (clicks, keys and typing with the elements they hit, passwords masked, optionally video and voice) or the AI teaches itself toward a goal; `get` reads the digest |
 | `capsulate_skills` | The team's skills: save one from a lesson's digest, versions, approve, save an environment, rehearse, weekly rehearsals |
-| `capsulate_skill_run` | Run a skill's procedure in the background; it asks you where the skill leaves a decision open |
+| `capsulate_skill_run` | Run a skill's procedure in the background; it asks you where the skill leaves a decision open. Or hand a job in plain words to another model (`task`, `model`, with `env` and `files`): the Capsulate model or your team's own key, Claude Code inside the desktop too (0.9.2) |
 | `capsulate_inbox` | Runs that wait, versions to approve, failed rehearsals and skills whose software changed |
 
 The server's instructions carry the learning protocol: explore with a goal, note what you learn, finish, read the

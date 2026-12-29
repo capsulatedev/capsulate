@@ -4,7 +4,7 @@
 
 Runs a pull request's test suite inside a fresh, isolated capsule instead of on the CI runner,
 and posts the result back as a PR comment. The capsule is a real VM with its own kernel, so a
-test suite that needs Docker, privileged mounts, KVM, or simply a machine that nothing else has
+test suite that needs Docker, privileged mounts, or simply a machine that nothing else has
 touched behaves the way it does on a laptop.
 
 `pr-test.yml` is the whole workflow. It detects the project type (npm, pip, go) and runs the

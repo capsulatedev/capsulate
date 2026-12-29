@@ -20,9 +20,9 @@ const restored = await box.rollback(checkpoint.id);   // a new Capsule
 box = await restored.waitUntilActive();               // use this from now on
 ```
 
-Pass `{ destroyCurrent: false }` to keep the broken one for a post mortem, but remember that a
-free account allows only one capsule at a time, so the second launch will answer `403` with
-code `policy_denied`.
+Pass `{ destroyCurrent: false }` to keep the broken one for a post mortem. At your plan's capsule
+limit (a free account runs one at a time) the restore replaces it anyway: the API destroys the
+old capsule once the new one is up.
 
 ## Run it
 

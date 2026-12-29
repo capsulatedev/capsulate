@@ -353,3 +353,93 @@ def test_verify_webhook_checks_what_it_signs():
     headers = {"webhook-id": "msg_1", "webhook-timestamp": "1797496000", "webhook-signature": f"v1,{sig}"}
     event = verify_webhook("whsec_" + base64.b64encode(key).decode(), headers, body, now=1797496010)
     assert event["type"] == "run.finished" and event["data"]["runId"] == "r-1"
+
+
+def test_runs_task_names_the_key_and_launches_with_the_team_and_reply_answers_the_model():
+    api = Api(lambda m, p, b, r: (202, {"runId": "r-t", "status": "running", "task": "Sum the invoices"}))
+    cap = client(api)
+    run = cap.runs.task(
+        "Sum the invoices",
+        model={"provider": "anthropic", "key": "ANTHROPIC_KEY", "agent": "claude-code"},
+        capsule={"templateId": "ubuntu-22.04-desktop"},
+        limits={"maxMinutes": 20},
+    )
+    assert run["task"] == "Sum the invoices"
+    method, path, _, body, _ = api.calls[0]
+    assert (method, path) == ("POST", "/api/v1/runs")
+    assert body == {
+        "task": "Sum the invoices",
+        "model": {"provider": "anthropic", "key": "ANTHROPIC_KEY", "agent": "claude-code"},
+        "capsule": {"templateId": "ubuntu-22.04-desktop"},
+        "limits": {"maxMinutes": 20},
+        "teamId": "team-1",
+    }
+    cap.runs.models()
+    assert api.calls[1][:3] == ("GET", "/api/v1/runs/models", {"teamId": "team-1"})
+    cap.runs.reply("r-t", "Only December's")
+    assert api.calls[2][1] == "/api/v1/runs/r-t/continue" and api.calls[2][3] == {"values": {"answer": "Only December's"}}
+
+
+def test_runs_task_puts_a_new_capsules_variables_in_its_launch_body():
+    api = Api(lambda m, p, b, r: (202, {"runId": "r-v", "status": "running"}))
+    cap = client(api)
+    cap.runs.task(
+        "Log in and export",
+        model={"provider": "capsulate"},
+        capsule={"templateId": "ubuntu-22.04-desktop", "env": {"REGION": "eu"}},
+        env={"SITE_USER": "ana"},
+    )
+    assert len(api.calls) == 1
+    body = api.calls[0][3]
+    assert body["capsule"] == {"templateId": "ubuntu-22.04-desktop", "env": {"REGION": "eu", "SITE_USER": "ana"}}
+    assert "env" not in body and body["task"] == "Log in and export"
+
+
+def test_runs_task_on_a_running_capsule_sets_secrets_and_copies_files_before_it_starts():
+    def answer(m, p, b, r):
+        return (202, {"runId": "r-f", "status": "running"}) if p == "/api/v1/runs" else (200, {})
+
+    api = Api(answer)
+    cap = client(api)
+    cap.runs.task(
+        "Sum the invoices",
+        model={"provider": "anthropic", "key": "ANTHROPIC_KEY"},
+        session_id="ses-1",
+        env={"SHEET_PASSWORD": "x"},
+        files=[{"name": "invoices.csv", "content": "a,b\n1,2\n"}, {"name": "logo.png", "content": b"\x89PNG"}],
+    )
+    assert [(c[0], c[1]) for c in api.calls] == [
+        ("POST", "/api/v1/sessions/ses-1/env"),
+        ("POST", "/api/v1/sessions/ses-1/files"),
+        ("POST", "/api/v1/sessions/ses-1/files"),
+        ("POST", "/api/v1/runs"),
+    ]
+    assert api.calls[0][3] == {"sessionId": "ses-1", "vars": {"SHEET_PASSWORD": "x"}, "secret": True}
+    assert api.calls[1][3]["path"] == "/home/capsulate/Desktop/invoices.csv"
+    assert base64.b64decode(api.calls[1][3]["contentB64"]) == b"a,b\n1,2\n"
+    assert base64.b64decode(api.calls[2][3]["contentB64"]) == b"\x89PNG"
+    start = api.calls[3][3]
+    assert start["task"] == (
+        "Sum the invoices\n\nThe files for this task are on the desktop, in /home/capsulate/Desktop: invoices.csv, logo.png."
+    )
+    assert start["sessionId"] == "ses-1" and "env" not in start and "files" not in start
+
+
+def test_runs_task_refuses_files_without_a_running_capsule_and_bad_names_before_any_call():
+    api = Api(lambda m, p, b, r: (200, {}))
+    cap = client(api)
+    m = {"provider": "capsulate"}
+    with pytest.raises(ValueError, match="launch it first"):
+        cap.runs.task("x", model=m, capsule={"templateId": "ubuntu-22.04-desktop"}, files=[{"name": "a.txt", "content": "a"}])
+    for bad in ("../a.txt", ".bashrc", "", "a/b"):
+        with pytest.raises(ValueError, match="plain name"):
+            cap.runs.task("x", model=m, session_id="ses-1", files=[{"name": bad, "content": "a"}])
+    with pytest.raises(ValueError, match="given twice"):
+        cap.runs.task("x", model=m, session_id="ses-1", files=[{"name": "a", "content": "1"}, {"name": "a", "content": "2"}])
+    with pytest.raises(ValueError, match="at most 5"):
+        cap.runs.task("x", model=m, session_id="ses-1", files=[{"name": f"f{i}", "content": ""} for i in range(6)])
+    with pytest.raises(ValueError, match="over 10 MiB"):
+        cap.runs.task("x", model=m, session_id="ses-1", files=[{"name": "big", "content": b"0" * (10 * 1024 * 1024 + 1)}])
+    with pytest.raises(ValueError, match="variable name"):
+        cap.runs.task("x", model=m, session_id="ses-1", env={"1BAD": "v"})
+    assert api.calls == []

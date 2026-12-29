@@ -42,7 +42,8 @@ async function confirm(ctx: BetaComputerConfirmContext): Promise<boolean> {
 }
 
 const cap = new Capsulate({ apiKey });
-const capsule = await cap.capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+// Micro (1c2g): the largest size a Free account runs (larger sizes open with a first purchase).
+const capsule = await cap.capsules.launch({ template: "ubuntu-22.04-desktop", size: "1c2g" });
 console.log(`launched ${capsule.id}`);
 const computer = new CapsulateComputerToolset(capsule, { confirm });
 

@@ -68,6 +68,10 @@ cap snapshot create <id> -n before-upgrade            # snapshot
 cap volume create data 10                             # 10 GB persistent volume
 cap share create <id> teammate@x.com -p interactive   # share a capsule
 cap capsule destroy <id>                              # tear down
+cap task "Total the sheet" --capsule <id> --file ./invoices.xlsx -e SHEET_PASSWORD=... -w   # a model does it (0.9.2)
+cap task "Export the report as PDF" --template ubuntu-22.04-desktop --key ANTHROPIC_KEY -w   # on your own key
+cap runs reply <runId> "Only December's"              # answer the model's question
+cap runs models                                       # which models your team may use now
 ```
 
 Add `--json` to any command for machine-readable output. A capsule's SSH key and desktop password are hidden in it; `--show-secrets` prints them. Run `cap <command> --help`

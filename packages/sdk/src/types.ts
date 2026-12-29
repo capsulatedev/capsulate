@@ -1145,6 +1145,20 @@ export interface SessionGuest {
 
 export type DemoPermission = "interactive" | "read-only";
 
+/**
+ * A run of one of your team's saved skills, started on each visitor's capsule as soon as it exists (FEAT-140). The
+ * visitor reads what its `say` steps say and which checks pass; a run that waits is cancelled.
+ */
+export interface DemoStartRun {
+  /** The skill's name or `skl_` id. */
+  skill: string;
+  /** The procedure to run (default `main`). */
+  procedure?: string;
+  inputs?: Record<string, unknown>;
+  /** Destroy the visitor's capsule a few seconds after the run ends; otherwise it stays theirs until `ttlMinutes`. */
+  endCapsule?: boolean;
+}
+
 export interface DemoLink {
   id: string;
   teamId: string;
@@ -1164,6 +1178,8 @@ export interface DemoLink {
   snapshotId?: string;
   /** The page the visitor's capsule browser opens, full screen, on start (desktops). */
   startUrl?: string;
+  /** The skill run each visitor's capsule starts with. */
+  startRun?: DemoStartRun;
   [key: string]: unknown;
 }
 
@@ -1178,6 +1194,8 @@ export interface CreateDemoOptions {
   snapshotId?: string;
   /** Desktops only: an http or https page the capsule's browser opens, full screen, when a visitor starts. */
   startUrl?: string;
+  /** A saved skill to replay on each visitor's capsule as soon as it starts. */
+  startRun?: DemoStartRun;
   teamId?: string;
   size?: string;
   region?: string;
@@ -1198,6 +1216,8 @@ export interface DemoSession {
   durationSeconds: number;
   startedAt: string;
   endedAt?: string;
+  /** The run the link's `startRun` began on this visit's capsule. */
+  runId?: string;
   [key: string]: unknown;
 }
 
@@ -1598,6 +1618,54 @@ export interface MenusResult {
 export type RunStatus = "queued" | "running" | "needs_input" | "needs_help" | "succeeded" | "failed" | "cancelled";
 
 /** Start a run: on a capsule (sessionId), or launch: true to start the skill's environment for it. */
+/** Who runs a task's model (decision 95): the Capsulate model, paid in credits, or the team's own key, named as it
+ *  is saved in the team's model keys (never the key itself). agent "claude-code" runs Claude Code inside a Linux
+ *  capsule with the team's Anthropic key instead of the Capsulate agent. */
+export interface RunModel {
+  provider: "capsulate" | "anthropic" | "openai";
+  /** A model id; left out, the server picks its default for the provider. */
+  name?: string;
+  /** The name of the team's model key, for anthropic or openai. */
+  key?: string;
+  agent?: "claude-code";
+}
+
+/** A run's own fences, under the server's. For a task, maxSteps counts the model's actions and maxCredits caps the
+ *  credits its tokens may cost on the Capsulate model. */
+export interface RunLimits {
+  maxMinutes?: number;
+  maxSteps?: number;
+  maxCredits?: number;
+}
+
+/** What a task's model used. tokenCredits is charged only on the Capsulate model; the capsule's time is billed as always. */
+export interface RunUsage {
+  modelCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  tokenCredits?: number;
+}
+
+/** GET /runs/models: which models the team's task may run on now. */
+export interface RunModelOptions {
+  /** Model runs are switched on on this server. */
+  on: boolean;
+  capsulate: {
+    available: boolean;
+    /** Why the Capsulate model is not open to the team now (buy credits, the free run was used, ...). */
+    reason?: string;
+    models?: string[];
+    marginPercent?: number;
+    ceilingCredits?: number;
+    /** The team's next run on the Capsulate model is the account's one free run. */
+    freeRun?: boolean;
+    minutes?: number;
+    steps?: number;
+  };
+}
+
 export interface RunStartInput {
   teamId?: string;
   sessionId?: string;
@@ -1613,15 +1681,46 @@ export interface RunStartInput {
   launch?: boolean;
   keep?: boolean;
   label?: string;
+  /** A job in plain words for model to do, instead of a skill or steps. */
+  task?: string;
+  model?: RunModel;
+  /** Launch a capsule for a task when sessionId is left out: the body capsules.create takes
+   *  ({ templateId, size, ... }), without teamId. Destroyed after the run unless keep. */
+  capsule?: Record<string, unknown>;
+  /** A task's own limits. */
+  limits?: RunLimits;
 }
 
-/** One executed step of a run. kind: replayed (as stored), asked, checked, fixed, skipped or failed. */
+/** A file for a task: copied to the desktop before the model starts, and named in the task's words. content is text
+ *  (written as UTF-8) or bytes. */
+export interface TaskFile {
+  /** The file's name on the desktop: no folder, no leading dot. */
+  name: string;
+  content: string | Uint8Array;
+}
+
+/** What a task needs besides its words. */
+export type RunTaskOptions = Omit<RunStartInput, "task" | "skill" | "version" | "procedure" | "inputs" | "steps" | "frames" | "launch"> & {
+  /** The task's variables. With capsule they go in its launch body (the server keeps their names, never their values);
+   *  with sessionId they are set on the capsule as secret variables before the task starts. Terminals and programs
+   *  the model opens in the desktop see them, and so does Claude Code. */
+  env?: Record<string, string>;
+  /** Files the model finds on the desktop (filesDir), copied before the task starts; the task's words name them.
+   *  Needs sessionId: launch the capsule first (capsules.create), since a capsule the run launches cannot take
+   *  them yet. At most 5 files of 10 MiB each. */
+  files?: TaskFile[];
+  /** Where files go (default /home/capsulate/Desktop, a Linux desktop's Desktop folder). */
+  filesDir?: string;
+};
+
+/** One executed step of a run. kind: replayed (as stored), model (a task's model chose it), asked, checked, fixed,
+ *  skipped or failed. */
 export interface RunStepRecord {
   seq: number;
   where?: string;
   i: number;
   do: string;
-  kind: "replayed" | "asked" | "checked" | "fixed" | "skipped" | "failed";
+  kind: "replayed" | "model" | "asked" | "checked" | "fixed" | "skipped" | "failed";
   ok: boolean;
   error?: string;
   ms: number;
@@ -1658,6 +1757,13 @@ export interface Run {
   inputs?: Record<string, unknown>;
   startedBy?: string;
   label?: string;
+  /** A task's words, its model (the key by name only), what it used and its last words. */
+  task?: string;
+  model?: RunModel;
+  usage?: RunUsage;
+  report?: string;
+  /** The account's one free run on the Capsulate model: its tokens are not charged. */
+  freeRun?: boolean;
   /** The timeline (the last 500 steps), or the steps after `after`. */
   steps?: RunStepRecord[];
   /** Steps executed so far. */

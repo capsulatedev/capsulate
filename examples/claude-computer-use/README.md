@@ -16,7 +16,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { Capsulate } from "@capsulate/sdk";
 import { CapsulateComputerToolset } from "@capsulate/ai-tools/claude";
 
-const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "2c4g" });
+const capsule = await new Capsulate().capsules.launch({ template: "ubuntu-22.04-desktop", size: "1c2g" });
 const computer = new CapsulateComputerToolset(capsule, { confirm: () => true });
 
 const final = await new Anthropic().beta.messages.toolRunner({
@@ -122,8 +122,9 @@ screenshots.
 
 ## Expected cost
 
-Capsulate: one Standard `2c4g` capsule at 16 credits an hour, about 4 minutes:
-`16 / 60 * 4 = 1.07` credits, about 0.01 USD. Clicks, keystrokes and screenshots are free.
+Capsulate: one Micro `1c2g` capsule at 8 credits an hour, about 4 minutes:
+`8 / 60 * 4 = 0.53` credits, about 0.005 USD. Clicks, keystrokes and screenshots are free. Micro
+is the largest size a Free account runs; larger sizes open with a first purchase.
 
 Claude: billed by Anthropic on your key. The computer toolset adds about 4,500 input tokens to
 each request, and a 1280x800 screenshot is about 1,300 more (`ceil(1280 / 28) * ceil(800 / 28)`).

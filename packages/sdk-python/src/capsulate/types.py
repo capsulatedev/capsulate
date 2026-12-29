@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, TypedDict
+from typing import Any, Dict, List, Mapping, TypedDict, Union
 
 from .models import ControlStatus, Recording, TraceEvent
 
@@ -12,6 +12,15 @@ RunStep = Dict[str, Any]
 
 #: An element selector: any of ``role``, ``name``, ``text`` (name or value), ``exact``, ``state``.
 Selector = Mapping[str, Any]
+
+
+class TaskFile(TypedDict):
+    """A file for a task (``runs.task(files=...)``): copied to the desktop before the model starts, and named in the
+    task's words. ``content`` is text (written as UTF-8) or bytes."""
+
+    #: The file's name on the desktop: no folder, not starting with a dot.
+    name: str
+    content: Union[str, bytes]
 
 
 class _HandbackResultBase(TypedDict):

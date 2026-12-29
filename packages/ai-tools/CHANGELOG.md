@@ -2,6 +2,10 @@
 
 `@capsulate/ai-tools`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version again from 0.3.0 (0.2.1 was never published; its changes ship in 0.3.0).
 
+## 0.9.2 (2026-12-29)
+
+- Ships with `@capsulate/sdk` 0.9.2 (tasks from code with their variables and files, FEAT-140). No change to the tools.
+
 ## 0.9.1 (2026-12-20)
 
 - `capsulate_set_screen_size` and `screen` on `capsulate_launch_capsule` (FEAT-111): a Linux desktop at 1920x1080 or eleven other sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).

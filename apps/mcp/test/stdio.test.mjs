@@ -219,3 +219,132 @@ test("capsulate_exec explains its timeout and says when a command outlived it", 
   assert.equal(asked.timeoutSec, 5);
   assert.deepEqual(JSON.parse(got.result.content[0].text), { stdout: "", stderr: "", exitCode: -1, timedOut: true });
 });
+
+// FEAT-140 (decision 95): capsulate_skill_run hands a task to a model by the key's name, and tells the run as a task.
+test("capsulate_skill_run starts a task with the team's key by name and reads it back as a task", async (t) => {
+  let started;
+  const run = {
+    runId: "run_task",
+    teamId: "team-1",
+    kind: "run",
+    status: "needs_input",
+    task: "Sum the invoices",
+    model: { provider: "anthropic", key: "ANTHROPIC_KEY", agent: "claude-code" },
+    done: 2,
+    replayed: 0,
+    asked: 0,
+    fixed: 0,
+    workMs: 3000,
+    waiting: { reason: "ask", question: "Which folder?", gives: ["answer"], since: "" },
+    usage: { modelCalls: 2, inputTokens: 1000, outputTokens: 50 },
+    steps: [{ seq: 1, i: 0, do: "Bash: ls ~/Downloads", kind: "model", ok: true, ms: 10, at: "" }],
+    createdAt: "",
+    updatedAt: "",
+  };
+  const http = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.method === "POST" && req.url === "/api/v1/runs") {
+        started = JSON.parse(raw);
+        res.end(JSON.stringify(run));
+      } else if (req.method === "GET" && req.url.startsWith("/api/v1/runs/run_task")) {
+        res.end(JSON.stringify(run));
+      } else if (req.method === "GET" && req.url.startsWith("/api/v1/teams")) {
+        res.end(JSON.stringify([{ id: "team-1", name: "T" }]));
+      } else {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: "not found" }));
+      }
+    });
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  const { server } = await initialized({ CAPSULATE_BASE_URL: `http://127.0.0.1:${http.address().port}`, CAPSULATE_TEAM_ID: "team-1" });
+  t.after(() => {
+    server.child.kill();
+    http.close();
+  });
+  const got = await server.call("tools/call", {
+    name: "capsulate_skill_run",
+    arguments: {
+      action: "start",
+      task: "Sum the invoices",
+      sessionId: "sess-1",
+      model: { provider: "anthropic", key: "ANTHROPIC_KEY", agent: "claude-code" },
+      limits: { maxMinutes: 10 },
+      waitMs: 0,
+    },
+  });
+  assert.equal(got.result?.isError, undefined, JSON.stringify(got));
+  assert.equal(started.task, "Sum the invoices");
+  assert.equal(started.sessionId, "sess-1");
+  assert.deepEqual(started.model, { provider: "anthropic", key: "ANTHROPIC_KEY", agent: "claude-code" });
+  assert.deepEqual(started.limits, { maxMinutes: 10 });
+  const text = got.result.content.map((c) => c.text).join("\n");
+  assert.match(text, /^Task run_task by Claude Code in the capsule with the team's key ANTHROPIC_KEY: needs input after 2 actions/);
+  assert.match(text, /It asks: Which folder\?/);
+  assert.match(text, /values \{answer: "\.\.\."\}/);
+  assert.match(text, /Used: 2 model calls, 1000 input and 50 output tokens/);
+  assert.match(text, /1\. Bash: ls ~\/Downloads/);
+});
+
+// A task's variables and files (FEAT-140): set and copied on the capsule before the task starts, and named in it.
+test("capsulate_skill_run sets a task's variables and copies its files before it starts the task", async (t) => {
+  const seen = [];
+  const http = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (d) => (raw += d));
+    req.on("end", () => {
+      seen.push({ method: req.method, url: req.url, body: raw ? JSON.parse(raw) : undefined });
+      res.writeHead(200, { "content-type": "application/json" });
+      if (req.method === "POST" && req.url === "/api/v1/runs") {
+        res.end(JSON.stringify({ runId: "run_f", teamId: "team-1", kind: "run", status: "running", task: "x", done: 0, replayed: 0, asked: 0, fixed: 0, workMs: 0, createdAt: "", updatedAt: "" }));
+      } else if (req.method === "GET" && req.url.startsWith("/api/v1/runs/run_f")) {
+        res.end(JSON.stringify({ runId: "run_f", teamId: "team-1", kind: "run", status: "running", task: "x", done: 0, replayed: 0, asked: 0, fixed: 0, workMs: 0, createdAt: "", updatedAt: "" }));
+      } else {
+        res.end(JSON.stringify({}));
+      }
+    });
+  });
+  await new Promise((resolve) => http.listen(0, "127.0.0.1", resolve));
+  const { server } = await initialized({ CAPSULATE_BASE_URL: `http://127.0.0.1:${http.address().port}`, CAPSULATE_TEAM_ID: "team-1" });
+  t.after(() => {
+    server.child.kill();
+    http.close();
+  });
+  const got = await server.call("tools/call", {
+    name: "capsulate_skill_run",
+    arguments: {
+      action: "start",
+      task: "Total the sheet",
+      sessionId: "sess-1",
+      model: { provider: "capsulate" },
+      env: { SHEET_PASSWORD: "pw" },
+      files: [
+        { name: "notes.txt", text: "hello" },
+        { name: "logo.png", contentB64: Buffer.from([137, 80, 78, 71]).toString("base64") },
+      ],
+      waitMs: 0,
+    },
+  });
+  assert.equal(got.result?.isError, undefined, JSON.stringify(got));
+  assert.deepEqual(
+    seen.map((c) => `${c.method} ${c.url}`).filter((l) => !l.startsWith("GET")),
+    ["POST /api/v1/sessions/sess-1/env", "POST /api/v1/sessions/sess-1/files", "POST /api/v1/sessions/sess-1/files", "POST /api/v1/runs"],
+  );
+  assert.deepEqual(seen[0].body, { sessionId: "sess-1", vars: { SHEET_PASSWORD: "pw" }, secret: true });
+  assert.equal(seen[1].body.path, "/home/capsulate/Desktop/notes.txt");
+  assert.equal(Buffer.from(seen[1].body.contentB64, "base64").toString(), "hello");
+  assert.deepEqual([...Buffer.from(seen[2].body.contentB64, "base64")], [137, 80, 78, 71]);
+  const start = seen.find((c) => c.url === "/api/v1/runs").body;
+  assert.equal(start.task, "Total the sheet\n\nThe files for this task are on the desktop, in /home/capsulate/Desktop: notes.txt, logo.png.");
+  assert.equal(start.env, undefined);
+
+  const bad = await server.call("tools/call", {
+    name: "capsulate_skill_run",
+    arguments: { action: "start", task: "x", capsule: { templateId: "ubuntu-22.04-desktop" }, files: [{ name: "a.txt", text: "a" }], waitMs: 0 },
+  });
+  assert.equal(bad.result?.isError, true);
+  assert.match(bad.result.content[0].text, /launch it first/);
+});

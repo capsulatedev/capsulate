@@ -21,6 +21,7 @@ export class Demos {
       ...(opts.templateId ? { templateId: opts.templateId } : {}),
       ...(opts.snapshotId ? { snapshotId: opts.snapshotId } : {}),
       ...(opts.startUrl ? { startUrl: opts.startUrl } : {}),
+      ...(opts.startRun ? { startRun: opts.startRun } : {}),
       size: opts.size ?? "1c2g", // BUG-94: a size every plan runs
       region: opts.region,
       permission: opts.permission ?? "interactive",

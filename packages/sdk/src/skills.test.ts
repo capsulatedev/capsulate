@@ -289,3 +289,110 @@ test("lessons.addAudio sends a chunk of the voice as base64, in its part and pla
   assert.deepEqual(calls[1]!.body, { part: 2, seq: 1, last: true, data: "" });
   assert.equal(r.chunks, 1);
 });
+
+test("runs.task starts a task on a model by key name; models and reply use the team and the answer", async () => {
+  const { cap, calls } = fakeApi([
+    { body: { runId: "run_t", status: "running", task: "Sum the invoices", done: 0 } },
+    { body: { on: true, capsulate: { available: false, reason: "buy credits" } } },
+    { body: { runId: "run_t", status: "running" } },
+  ]);
+  const run = await cap.runs.task("Sum the invoices", {
+    capsule: { templateId: "ubuntu-22.04-desktop", size: "medium" },
+    model: { provider: "anthropic", key: "ANTHROPIC_KEY", agent: "claude-code" },
+    limits: { maxMinutes: 20 },
+  });
+  assert.equal(run.task, "Sum the invoices");
+  assert.deepEqual(calls[0], {
+    method: "POST",
+    path: "/runs",
+    query: {},
+    body: {
+      teamId: "team-1",
+      task: "Sum the invoices",
+      capsule: { templateId: "ubuntu-22.04-desktop", size: "medium" },
+      model: { provider: "anthropic", key: "ANTHROPIC_KEY", agent: "claude-code" },
+      limits: { maxMinutes: 20 },
+    },
+  });
+  const m = await cap.runs.models();
+  assert.equal(m.capsulate.reason, "buy credits");
+  assert.deepEqual(calls[1], { method: "GET", path: "/runs/models", query: { teamId: "team-1" }, body: undefined });
+  await cap.runs.reply("run_t", "Economy");
+  assert.deepEqual(calls[2], { method: "POST", path: "/runs/run_t/continue", query: {}, body: { values: { answer: "Economy" } } });
+});
+
+test("runs.task puts a new capsule's variables in its launch body, beside the ones it already has", async () => {
+  const { cap, calls } = fakeApi([{ body: { runId: "run_v", status: "running" } }]);
+  await cap.runs.task("Log in and export", {
+    capsule: { templateId: "ubuntu-22.04-desktop", env: { REGION: "eu" } },
+    env: { SITE_USER: "ana" },
+    model: { provider: "capsulate" },
+  });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0]!.body.capsule, { templateId: "ubuntu-22.04-desktop", env: { REGION: "eu", SITE_USER: "ana" } });
+  assert.equal(calls[0]!.body.env, undefined);
+  assert.equal(calls[0]!.body.task, "Log in and export");
+});
+
+test("runs.task on a running capsule sets its variables as secrets and copies its files before the task starts", async () => {
+  const { cap, calls } = fakeApi([{ body: { applied: 1 } }, { body: {} }, { body: {} }, { body: { runId: "run_f", status: "running" } }]);
+  await cap.runs.task("Sum the invoices", {
+    sessionId: "ses_1",
+    env: { SHEET_PASSWORD: "x" },
+    files: [
+      { name: "invoices.csv", content: "a,b\n1,2\n" },
+      { name: "logo.png", content: new Uint8Array([137, 80, 78, 71]) },
+    ],
+    model: { provider: "anthropic", key: "ANTHROPIC_KEY" },
+  });
+  assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), [
+    "POST /sessions/ses_1/env",
+    "POST /sessions/ses_1/files",
+    "POST /sessions/ses_1/files",
+    "POST /runs",
+  ]);
+  assert.deepEqual(calls[0]!.body, { sessionId: "ses_1", vars: { SHEET_PASSWORD: "x" }, secret: true });
+  assert.equal(calls[1]!.body.path, "/home/capsulate/Desktop/invoices.csv");
+  assert.equal(Buffer.from(calls[1]!.body.contentB64, "base64").toString("utf8"), "a,b\n1,2\n");
+  assert.equal(calls[2]!.body.path, "/home/capsulate/Desktop/logo.png");
+  assert.deepEqual([...Buffer.from(calls[2]!.body.contentB64, "base64")], [137, 80, 78, 71]);
+  assert.equal(
+    calls[3]!.body.task,
+    "Sum the invoices\n\nThe files for this task are on the desktop, in /home/capsulate/Desktop: invoices.csv, logo.png.",
+  );
+  assert.equal(calls[3]!.body.env, undefined);
+  assert.equal(calls[3]!.body.files, undefined);
+  assert.equal(calls[3]!.body.sessionId, "ses_1");
+});
+
+test("runs.task refuses files without a running capsule and bad names before it calls anything", async () => {
+  const { cap, calls } = fakeApi([]);
+  const model = { provider: "capsulate" as const };
+  await assert.rejects(
+    cap.runs.task("x", { capsule: { templateId: "ubuntu-22.04-desktop" }, files: [{ name: "a.txt", content: "a" }], model }),
+    /launch it first/,
+  );
+  await assert.rejects(cap.runs.task("x", { sessionId: "ses_1", files: [{ name: "../a.txt", content: "a" }], model }), /plain name/);
+  await assert.rejects(cap.runs.task("x", { sessionId: "ses_1", files: [{ name: ".bashrc", content: "a" }], model }), /plain name/);
+  await assert.rejects(
+    cap.runs.task("x", { sessionId: "ses_1", files: [{ name: "a", content: "1" }, { name: "a", content: "2" }], model }),
+    /given twice/,
+  );
+  await assert.rejects(
+    cap.runs.task("x", { sessionId: "ses_1", files: Array.from({ length: 6 }, (_, i) => ({ name: `f${i}`, content: "" })), model }),
+    /at most 5/,
+  );
+  await assert.rejects(
+    cap.runs.task("x", { sessionId: "ses_1", files: [{ name: "big.bin", content: new Uint8Array(10 * 1024 * 1024 + 1) }], model }),
+    /over 10 MiB/,
+  );
+  await assert.rejects(cap.runs.task("x", { sessionId: "ses_1", env: { "1BAD": "v" }, model }), /variable name/);
+  assert.equal(calls.length, 0);
+});
+
+test("runs.task copies files to the folder it is given", async () => {
+  const { cap, calls } = fakeApi([{ body: {} }, { body: { runId: "run_d", status: "running" } }]);
+  await cap.runs.task("Open it", { sessionId: "ses_1", files: [{ name: "a.txt", content: "a" }], filesDir: "/tmp/in/", model: { provider: "capsulate" } });
+  assert.equal(calls[0]!.body.path, "/tmp/in/a.txt");
+  assert.match(calls[1]!.body.task, /in \/tmp\/in: a\.txt\.$/);
+});

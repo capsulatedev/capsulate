@@ -2,6 +2,14 @@
 
 All four packages share a version.
 
+## 0.9.2 (2026-12-29)
+
+- Tasks from code (FEAT-140): give a desktop capsule a job in plain words and a model does it on the screen, each action a step you can follow, with a question from the model waiting for your answer. The Capsulate model (paid in credits), the team's own Anthropic or OpenAI key by its saved name, or Claude Code inside a Linux desktop. `runs.task()`, `runs.reply()` and `runs.models()` in the SDK, `cap task`, `cap runs reply` and `cap runs models`, and a task start in the MCP server's `capsulate_skill_run`. Tasks run where the server has them switched on; `runs.models()` says what the team may use now, elsewhere the start answers 501.
+- A task takes its variables and files: `env` goes in a new capsule's launch (the server keeps the names, never the values) or is set as secret variables on a running one; `files`, at most 5 of 10 MiB, are copied to a running capsule's desktop before the model starts and named in the task. `cap task -e`, `--env-file` and `--file`; `env` and `files` on the MCP task start.
+- Demo links that start a saved skill on each visitor's capsule: `demos.create({ startRun })`.
+- Python: `capsulate` 0.1.2 has the same task calls (`runs.task(..., env=..., files=...)`, `runs.reply()`, `runs.models()`) and the typed answers of the current API, with its own changelog. ai-tools ships unchanged with the SDK.
+- Examples: `claude-computer-use` launches a Micro `1c2g` desktop, the largest size a Free account runs, and its cost section follows; the `desktop-checkpoint-rollback` README says a restore at the plan's capsule limit replaces the old capsule; the `github-action-pr-test` README no longer promises KVM inside the capsule.
+
 ## 0.9.1 (2026-12-20)
 
 - Security (SEC-202): `verifyWebhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `undefined`) with `WebhookVerificationError`, so an unset environment variable refuses every delivery instead of failing with a Web Crypto `DataError`. The Python SDK had the worse form of this bug (0.1.0 accepted a delivery signed with an empty key); `capsulate` 0.1.1 fixes it.

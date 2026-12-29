@@ -39,3 +39,24 @@ test("a demo link from a saved template sends the snapshot and start url, and ne
   await assert.rejects(() => cap.demos.create({ name: "Nothing" }), /templateId or a snapshotId/);
   assert.equal(bodies.length, 2);
 });
+
+// FEAT-140: a demo link can replay one of the team's skills on each visitor's capsule.
+test("a demo link sends its start run, and a link without one sends none", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    if (u.pathname !== "/api/v1/demos" || init?.method !== "POST") throw new Error("unexpected " + u.pathname);
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ id: "demo-1" }), { status: 201, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  const cap = new Capsulate({ apiKey: "cap_live_test", baseUrl: "https://api.example.test", fetch: fetchImpl, teamId: "team-1" });
+  await cap.demos.create({
+    name: "Try it", templateId: "ubuntu-22.04-desktop", permission: "read-only",
+    startRun: { skill: "try-margin", endCapsule: true },
+  });
+  await cap.demos.create({ name: "Plain", templateId: "ubuntu-22.04-desktop" });
+  const [withRun, plain] = bodies;
+  assert.ok(withRun && plain);
+  assert.deepEqual(withRun.startRun, { skill: "try-margin", endCapsule: true });
+  assert.ok(!("startRun" in plain));
+});

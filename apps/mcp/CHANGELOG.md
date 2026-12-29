@@ -2,6 +2,12 @@
 
 `@capsulate/mcp`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.2 (2026-12-29)
+
+- `capsulate_skill_run` starts a task (FEAT-140, decision 95): `task` and `model` (the Capsulate model, or the team's own Anthropic key by name, optionally with Claude Code inside the capsule), on `sessionId` or a new capsule (`capsule`), with `limits`. It answers with the task's actions, question, report and token use; `continue` with `values: {answer}` answers it, and action `models` says which models the team may use.
+- `capsulate_skill_run` takes the team's own OpenAI key for a task: model `{provider: 'openai', key: 'OPENAI_KEY'}`.
+- `capsulate_skill_run` start takes a task's `env` and `files` (`{name, text}` or `{name, contentB64}`, up to 5): variables set before the model starts, files copied to a running capsule's desktop and named in the task (FEAT-140).
+
 ## 0.9.1 (2026-12-20)
 
 - `capsulate_set_screen_size` and `screen` on `capsulate_launch` (FEAT-111): a Linux desktop at 1920x1080 or eleven other sizes from 1024x768 to 2560x1600, changed live in milliseconds and kept across restarts and snapshots (desktop images from 2.6.0). A Windows desktop takes its seven sizes, 1024x768 to 1920x1200, at 100% scale (FEAT-111 round 2).

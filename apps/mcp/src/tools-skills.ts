@@ -54,6 +54,7 @@ function describeSkill(d: SkillDetail, part: "all" | "instructions" | "spec"): s
 /** A run as the model reads it: where it is, what it needs, and its last steps. */
 export function runText(r: Run): string {
   const secs = (r.workMs / 1000).toFixed(1);
+  if (r.task) return taskText(r, secs);
   const head = `Run ${r.runId}${r.skillName ? ` of ${r.skillName}${r.version ? ` version ${r.version}` : ""}${r.procedure ? ` (${r.procedure})` : ""}` : ""}: ${r.status.replace("_", " ")} after ${r.done} steps in ${secs} s (${r.replayed} replayed, ${r.asked} asked, ${r.fixed} fixed).`;
   const lines = [head];
   const w = r.waiting;
@@ -72,6 +73,38 @@ export function runText(r: Run): string {
   if (recent.length) {
     lines.push("Last steps:");
     for (const s of recent) lines.push(`${s.seq}. ${s.where ? `${s.where} ` : ""}${s.do} ${s.ok ? s.kind : `FAILED: ${s.error ?? ""}`}`);
+  }
+  return lines.join("\n");
+}
+
+/** A task's file as the tool takes it (text, or base64 for a binary file) as the SDK takes it. */
+function taskFile(f: { name: string; text?: string; contentB64?: string }): { name: string; content: string | Uint8Array } {
+  if ((f.text === undefined) === (f.contentB64 === undefined)) throw new Error(`file ${f.name}: give text or contentB64`);
+  return { name: f.name, content: f.text ?? new Uint8Array(Buffer.from(f.contentB64!, "base64")) };
+}
+
+/** A task run (decision 95): who did it, what it asks, its report and what it used. */
+function taskText(r: Run, secs: string): string {
+  const m = r.model;
+  const who = !m ? "a model" : m.provider === "capsulate" ? "the Capsulate model" : `${m.agent === "claude-code" ? "Claude Code in the capsule" : "the Capsulate agent"} with the team's key ${m.key}`;
+  const lines = [`Task ${r.runId} by ${who}${r.freeRun ? " (the account's free run)" : ""}: ${r.status.replace("_", " ")} after ${r.done} actions in ${secs} s.`];
+  const w = r.waiting;
+  if (w?.reason === "ask") {
+    lines.push(`It asks: ${w.question}${w.options?.length ? ` Options: ${w.options.join(", ")}.` : ""}`);
+    lines.push(`Answer with action 'continue', runId '${r.runId}', values {answer: "..."}.`);
+  } else if (w) {
+    lines.push(`It is waiting: ${w.error ?? w.reason}. Continue with action 'retry' or 'skip', or cancel it.`);
+  }
+  if (r.error) lines.push(r.error);
+  if (r.report) lines.push(`Report: ${r.report}`);
+  if (r.usage) {
+    const u = r.usage;
+    lines.push(`Used: ${u.modelCalls} model calls, ${u.inputTokens} input and ${u.outputTokens} output tokens${u.tokenCredits ? `, ${u.tokenCredits} credits` : ""}.`);
+  }
+  const recent = (r.steps ?? []).slice(-6);
+  if (recent.length) {
+    lines.push("Last actions:");
+    for (const s of recent) lines.push(`${s.seq}. ${s.do}${s.ok ? "" : ` FAILED: ${s.error ?? ""}`}`);
   }
   return lines.join("\n");
 }
@@ -227,10 +260,39 @@ export function registerRunTools(t: ToolKit) {
         "action 'start' (sessionId, skill, procedure? default main, inputs?, steps?, frames?, version?; or launch: true to start the skill's environment for the run, keep? to keep it) starts it and waits up to waitMs (default 20000) for it to end or to need you.",
         "'get' (runId, waitMs?) reads it; 'continue' (runId with values answering its question, or action 'retry' or 'skip', or steps to run instead of a stuck step) goes on; 'cancel' (runId); 'list' (skill?, status?).",
         "A run that needs you says so: needs_input with a question, or needs_help with the step that failed. Steps you give for a stuck step are kept as a proposed fix to the skill.",
+        "Or hand a job in plain words to another model: action 'start' with task and model ({provider: 'capsulate'} paid in credits, or the team's own key by its saved name: {provider: 'anthropic', key: 'ANTHROPIC_KEY'} or {provider: 'openai', key: 'OPENAI_KEY'}; with an Anthropic key, agent 'claude-code' has Claude Code do it inside a Linux capsule), on sessionId or a new capsule (capsule: {templateId, size?}), with limits? {maxMinutes, maxSteps, maxCredits}. env gives the task's variables (a new capsule gets them at launch, a running one as secrets); files (on sessionId) are copied to the desktop before the model starts and named in the task.",
+        "Each of its actions is a step; when it asks something, continue with values {answer}. Its report and token use come with the run. 'models' says which models the team's tasks may use now.",
       ].join(" "),
       inputSchema: {
-        action: z.enum(["start", "get", "continue", "cancel", "list"]),
+        action: z.enum(["start", "get", "continue", "cancel", "list", "models"]),
         runId: z.string().optional(),
+        task: z.string().optional().describe("For start: a job in plain words for model to do, instead of a skill"),
+        model: z
+          .object({
+            provider: z.enum(["capsulate", "anthropic", "openai"]),
+            key: z.string().optional().describe("The name of the team's saved model key (never the key itself)"),
+            name: z.string().optional().describe("A model id instead of the default"),
+            agent: z.enum(["claude-code"]).optional().describe("Claude Code inside the capsule (Linux, Anthropic key)"),
+          })
+          .optional()
+          .describe("For start with task: who runs the model"),
+        capsule: z.record(z.any()).optional().describe("For start with task and no sessionId: launch a capsule for it ({templateId, size?}); destroyed after unless keep"),
+        limits: z
+          .object({ maxMinutes: z.number().int().positive().optional(), maxSteps: z.number().int().positive().optional(), maxCredits: z.number().int().positive().optional() })
+          .optional()
+          .describe("For start with task: its own limits"),
+        env: z.record(z.string()).optional().describe("For start with task: its variables, by name"),
+        files: z
+          .array(
+            z.object({
+              name: z.string().describe("The file's name on the desktop, no folder"),
+              text: z.string().optional().describe("Its content as text"),
+              contentB64: z.string().optional().describe("Or its content in base64 (binary files)"),
+            }),
+          )
+          .max(5)
+          .optional()
+          .describe("For start with task on sessionId: files copied to the desktop (/home/capsulate/Desktop) before the model starts"),
         sessionId: z.string().optional().describe("For start: the capsule to run on"),
         skill: z.string().optional().describe("For start or list: the skill's name"),
         procedure: z.string().optional().describe("For start: the procedure (default main)"),
@@ -264,10 +326,17 @@ export function registerRunTools(t: ToolKit) {
         };
         switch (a.action) {
           case "start": {
-            const run = await cap.runs.start({
-              sessionId: a.sessionId, skill: a.skill, procedure: a.procedure, inputs: a.inputs, steps: a.steps as never,
-              frames: a.frames as never, version: a.version, launch: a.launch, keep: a.keep,
-            });
+            if ((a.env || a.files) && !a.task) throw new Error("env and files go with a task");
+            const run = a.task
+              ? await cap.runs.task(a.task, {
+                  sessionId: a.sessionId, keep: a.keep, model: a.model, capsule: a.capsule, limits: a.limits,
+                  env: a.env, files: a.files?.map(taskFile),
+                })
+              : await cap.runs.start({
+                  sessionId: a.sessionId, skill: a.skill, procedure: a.procedure, inputs: a.inputs, steps: a.steps as never,
+                  frames: a.frames as never, version: a.version, launch: a.launch, keep: a.keep,
+                  model: a.model, capsule: a.capsule, limits: a.limits,
+                });
             return ok(runText(await settle(run.runId, a.waitMs ?? 20000)));
           }
           case "get":
@@ -279,6 +348,17 @@ export function registerRunTools(t: ToolKit) {
           }
           case "cancel":
             return ok(runText(await cap.runs.cancel(need("cancel"))));
+          case "models": {
+            const m = await cap.runs.models();
+            if (!m.on) return ok("Tasks are not switched on on this server yet.");
+            const c = m.capsulate;
+            const ours = !c.available
+              ? `The Capsulate model is not open to the team now: ${c.reason ?? "no reason given"}.`
+              : c.freeRun
+                ? `The Capsulate model: the account's free run, up to ${c.ceilingCredits} credits and ${c.minutes} minutes.`
+                : `The Capsulate model: ${c.marginPercent} % over the list price per token, at most ${c.ceilingCredits} credits a run${c.models?.length ? ` (${c.models.join(", ")})` : ""}.`;
+            return ok(`${ours} The team's own Anthropic or OpenAI key works whenever one is saved in the team's model keys (model {provider: 'anthropic' or 'openai', key: its name}).`);
+          }
           case "list": {
             const list = await cap.runs.list({ skill: a.skill, status: a.status });
             if (!list.length) return ok("No runs.");

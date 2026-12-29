@@ -8,13 +8,62 @@
 //     await cap.runs.answer(r.runId, { hex: "#6f8b85" });
 //     r = await cap.runs.wait(r.runId);
 //   }
+//
+// A task (decision 95) is a job in plain words that a model does on the capsule's screen; each action is a step:
+//
+//   const t = await cap.runs.task("Find the cheapest flight to Berlin on 12 Jan", {
+//     sessionId: capsule.id, model: { provider: "anthropic", key: "ANTHROPIC_KEY" } });
+//   let r = await cap.runs.wait(t.runId);            // needs_input when the model asks you something
+//   if (r.status === "needs_input") {                // r.waiting.question
+//     await cap.runs.reply(r.runId, "Economy");
+//     r = await cap.runs.wait(r.runId);
+//   }
+//   console.log(r.report, r.usage);
+//
+// A task takes the capsule's variables and files too: env goes in a new capsule's launch body, or is set as secret
+// variables on a running one; files are copied to the desktop before the model starts, and the task names them.
 
 import type { ClientContext } from "../internal.js";
 import { CapsulateError } from "../errors.js";
-import type { Run, RunContinueInput, RunListOptions, RunStartInput } from "../types.js";
+import * as I from "../interaction.js";
+import type { Run, RunContinueInput, RunListOptions, RunModelOptions, RunStartInput, RunTaskOptions, TaskFile } from "../types.js";
 import type { RunStep } from "../actions.js";
 
 const enc = encodeURIComponent;
+
+/** Where a task's files go by default: a Linux desktop's Desktop folder, where the dashboard puts them too. */
+export const TASK_FILES_DIR = "/home/capsulate/Desktop";
+/** A task's files: at most this many, each at most TASK_FILE_MAX_BYTES (as the dashboard's composer). */
+export const TASK_FILES_MAX = 5;
+export const TASK_FILE_MAX_BYTES = 10 * 1024 * 1024;
+
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+
+/** Why a task's variables or files cannot go as given, or undefined. */
+export function checkTaskExtras(opts: Pick<RunTaskOptions, "sessionId" | "env" | "files">): string | undefined {
+  for (const name of Object.keys(opts.env ?? {})) {
+    if (!ENV_NAME.test(name)) return `variable name ${JSON.stringify(name)}: letters, digits and _ only, not starting with a digit`;
+  }
+  const files = opts.files ?? [];
+  if (files.length === 0) return undefined;
+  if (!opts.sessionId) return "files go to a running capsule: launch it first (capsules.create) and pass sessionId";
+  if (files.length > TASK_FILES_MAX) return `at most ${TASK_FILES_MAX} files a task`;
+  const seen = new Set<string>();
+  for (const f of files) {
+    if (!f.name || f.name.startsWith(".") || /[\\/\u0000]/.test(f.name)) return `file name ${JSON.stringify(f.name)}: a plain name, no folder, not starting with a dot`;
+    if (seen.has(f.name)) return `file ${f.name} is given twice`;
+    seen.add(f.name);
+    const size = typeof f.content === "string" ? new TextEncoder().encode(f.content).length : f.content.byteLength;
+    if (size > TASK_FILE_MAX_BYTES) return `file ${f.name} is over 10 MiB`;
+  }
+  return undefined;
+}
+
+/** The line a task's words get so the model knows where its files are (the same words as the dashboard's). */
+export function taskFilesLine(files: TaskFile[], dir = TASK_FILES_DIR): string {
+  if (files.length === 0) return "";
+  return `\n\nThe files for this task are on the desktop, in ${dir}: ${files.map((f) => f.name).join(", ")}.`;
+}
 
 const finished = (s: string) => s === "succeeded" || s === "failed" || s === "cancelled";
 const waiting = (s: string) => s === "needs_input" || s === "needs_help";
@@ -33,6 +82,37 @@ export class Runs {
       if (tid) body.teamId = tid;
     }
     return this.ctx.http.post<Run>("/runs", body);
+  }
+
+  /** Start a task: a model does the job on the capsule (sessionId, or capsule to launch one). model is the Capsulate
+   *  model ({ provider: "capsulate" }, paid in credits) or the team's own key by name ({ provider: "anthropic",
+   *  key: "ANTHROPIC_KEY" } or { provider: "openai", key: "OPENAI_KEY" }; with an Anthropic key, agent "claude-code"
+   *  has Claude Code do it inside a Linux capsule). env gives the task's variables and files its files (on a
+   *  running capsule), both in place before the model starts. */
+  async task(task: string, opts: RunTaskOptions): Promise<Run> {
+    const { env, files, filesDir, ...rest } = opts;
+    const problem = checkTaskExtras(opts);
+    if (problem) throw new Error(`runs.task: ${problem}`);
+    const vars = env && Object.keys(env).length > 0 ? env : undefined;
+    const input: RunStartInput = { ...rest, task };
+    if (vars && rest.capsule) {
+      // A new capsule takes them at launch; the server keeps their names only (SEC-213).
+      input.capsule = { ...rest.capsule, env: { ...((rest.capsule.env as Record<string, string> | undefined) ?? {}), ...vars } };
+    } else if (vars && rest.sessionId) {
+      await I.setEnv(this.ctx.http, rest.sessionId, vars, true);
+    }
+    if (files && files.length > 0 && rest.sessionId) {
+      const dir = (filesDir ?? TASK_FILES_DIR).replace(/\/+$/, "");
+      for (const f of files) await I.writeFile(this.ctx.http, rest.sessionId, `${dir}/${f.name}`, f.content);
+      input.task = task + taskFilesLine(files, dir);
+    }
+    return this.start(input);
+  }
+
+  /** Which models the team's tasks may run on now, and why the Capsulate model is not open when it is not. */
+  async models(teamId?: string): Promise<RunModelOptions> {
+    const tid = teamId ?? (await this.ctx.resolveTeamId().catch(() => undefined));
+    return this.ctx.http.get<RunModelOptions>("/runs/models", { query: tid ? { teamId: tid } : {} });
   }
 
   /** The run. waitMs (at most 25000) waits for news; after (a done count) returns only the steps after it. */
@@ -80,6 +160,10 @@ export class Runs {
   /** Answer the run's question with the values it asks for. */
   answer(runId: string, values: Record<string, unknown>, note?: string): Promise<Run> {
     return this.continue(runId, { values, note });
+  }
+  /** Answer a task's question (the model asked you something and waits). */
+  reply(runId: string, answer: string): Promise<Run> {
+    return this.continue(runId, { values: { answer } });
   }
   /** Run the stuck step again (after fixing what made it fail). */
   retry(runId: string): Promise<Run> {

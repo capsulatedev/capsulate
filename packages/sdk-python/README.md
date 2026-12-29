@@ -127,9 +127,30 @@ if run["status"] == "needs_input":
     cap.runs.answer(run["runId"], {"total": "1200"})
 ```
 
+A task is a job in plain words that a model does on a desktop capsule's screen, with its variables and files (0.1.2):
+
+```python
+import os
+
+box = cap.capsules.launch("ubuntu-22.04-desktop", size="2c4g")
+t = cap.runs.task(
+    "Total the invoices in the sheet and write the sum in cell D1",
+    session_id=box.id,
+    model={"provider": "capsulate"},  # or {"provider": "anthropic", "key": "ANTHROPIC_KEY"}
+    env={"SHEET_PASSWORD": os.environ["SHEET_PASSWORD"]},  # secret variables, set before the model starts
+    files=[{"name": "invoices.xlsx", "content": open("invoices.xlsx", "rb").read()}],  # copied to ~/Desktop
+)
+r = cap.runs.wait(t["runId"])
+if r["status"] == "needs_input":
+    cap.runs.reply(r["runId"], "Only December's")
+```
+
+`cap.runs.models()` says which models your team may use now; `capsule={"templateId": ..., "env": ...}` instead of
+`session_id` launches a fresh desktop for the task (destroyed after unless `keep`).
+
 `cap.skills`: `list`, `get`, `save` (creates the skill, or adds a version when the name is taken), `create`,
 `add_version`, `versions`, `approve`, `reject`, `rollback`, `environment`, `rehearse`, `set_weekly`, `export`, `import_`.
-`cap.runs`: `start`, `get`, `wait`, `answer`, `retry`, `skip`, `fix`, `cancel`, `list`. `cap.inbox.list()`.
+`cap.runs`: `start`, `task`, `reply`, `models`, `get`, `wait`, `answer`, `retry`, `skip`, `fix`, `cancel`, `list`. `cap.inbox.list()`.
 `cap.lessons`: a person teaches on the shared screen, or the AI teaches itself (`start`, `note`, `finish`, `digest`,
 `draft`, ...); the digest is what your AI reads to write the skill.
 

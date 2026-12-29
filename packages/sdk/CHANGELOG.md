@@ -2,6 +2,13 @@
 
 `@capsulate/sdk`. The four doorway packages (sdk, cli, mcp, ai-tools) share a version.
 
+## 0.9.2 (2026-12-29)
+
+- `runs.task(words, { sessionId | capsule, model, limits?, keep? })` (FEAT-140, decision 95): a model does a job in plain words on a capsule's screen, each action a step of the run (`kind: "model"`). `model` is the Capsulate model (`{ provider: "capsulate" }`, paid in credits) or the team's own Anthropic key by the name it is saved under (`{ provider: "anthropic", key: "ANTHROPIC_KEY" }`), with `agent: "claude-code"` to have Claude Code do it inside a Linux desktop. `runs.reply(runId, answer)` answers the model's question; `Run` gains `task`, `model`, `usage`, `report` and `freeRun`. `runs.models()` says which models the team's tasks may use now. Tasks work where the server has them switched on; elsewhere the start answers 501.
+- `runs.task()` takes the team's own OpenAI key too: `{ provider: "openai", key: "OPENAI_KEY" }` (default model `gpt-6.2-sol`). Claude Code stays on Anthropic keys.
+- `runs.task()` takes the task's variables and files (FEAT-140): `env` goes in a new capsule's launch body (the server keeps the names, never the values) or is set as secret variables on a running one; `files` (`[{ name, content }]`, at most 5 of 10 MiB) are copied to a running capsule's desktop (`filesDir`, default `/home/capsulate/Desktop`) before the model starts, and the task's words name them, as the dashboard does. Files with a capsule the run launches are refused before anything is called (launch it first). `checkTaskExtras()`, `taskFilesLine()` and `TASK_FILES_DIR` are exported.
+- `demos.create({ startRun: { skill, procedure?, inputs?, endCapsule? } })` (FEAT-140): a demo link that starts one of the team's saved skills on each visitor's capsule as soon as it exists, so the visitor watches it work; `endCapsule` destroys the capsule a few seconds after the run. `DemoLink.startRun`, and a visit's `runId`.
+
 ## 0.9.1 (2026-12-20)
 
 - `verifyWebhook()` refuses an empty or missing secret (`""`, `"whsec_"`, `undefined`) with `WebhookVerificationError`, so an unset environment variable refuses every delivery with the error the docs say to catch, not a Web Crypto `DataError` (SEC-202).

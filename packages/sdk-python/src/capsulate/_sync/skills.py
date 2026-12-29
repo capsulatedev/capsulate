@@ -25,7 +25,7 @@ from typing import (
 )
 
 from .._http import Request, enc
-from .._util import b64, camel_keys, drop_none, skill_md_name
+from .._util import TASK_FILES_DIR, b64, camel_keys, check_task_extras, drop_none, skill_md_name, task_files_line
 from ..errors import CapsulateError
 from ..models import (
     InboxItem,
@@ -35,12 +35,15 @@ from ..models import (
     LessonEventPage,
     LessonNoteResult,
     Run,
+    RunLimits,
+    RunModel,
+    RunModelOptions,
     Skill,
     SkillDetail,
     SkillEnvironmentResult,
     SkillVersion,
 )
-from ..types import RunStep
+from ..types import RunStep, TaskFile
 
 if TYPE_CHECKING:  # pragma: no cover
     from .client import Capsulate
@@ -219,6 +222,16 @@ class Runs:
         r = cap.runs.wait(run["runId"])          # until it finishes or needs you
         if r["status"] == "needs_input":               # r["waiting"]["question"]
             cap.runs.answer(r["runId"], {"hex": "#6f8b85"})
+
+    A task (decision 95) is a job in plain words that a model does on the capsule's screen; each action is a step::
+
+        t = cap.runs.task("Sum the invoices in ~/Downloads", session_id=box.id,
+                                model={"provider": "anthropic", "key": "ANTHROPIC_KEY"})
+        r = cap.runs.wait(t["runId"])            # needs_input when the model asks you something
+        if r["status"] == "needs_input":
+            cap.runs.reply(r["runId"], "Only December's")
+            r = cap.runs.wait(r["runId"])
+        print(r.get("report"), r.get("usage"))
     """
 
     def __init__(self, client: Capsulate) -> None:
@@ -238,9 +251,14 @@ class Runs:
         keep: Optional[bool] = None,
         label: Optional[str] = None,
         team_id: Optional[str] = None,
+        task: Optional[str] = None,
+        model: Optional[RunModel] = None,
+        capsule: Optional[Mapping[str, Any]] = None,
+        limits: Optional[RunLimits] = None,
     ) -> Run:
         """Start a run. With ``skill`` and no ``steps``, its ``procedure`` (``main`` by default) runs with ``inputs``.
-        ``launch=True`` launches a capsule from the skill's environment for it (destroyed after unless ``keep``)."""
+        ``launch=True`` launches a capsule from the skill's environment for it (destroyed after unless ``keep``).
+        ``task`` with ``model`` has a model do a job in plain words instead (see :meth:`task`)."""
         body = drop_none(
             {
                 "sessionId": session_id,
@@ -253,12 +271,65 @@ class Runs:
                 "launch": launch,
                 "keep": keep,
                 "label": label,
+                "task": task,
+                "model": dict(model) if model is not None else None,
+                "capsule": dict(capsule) if capsule is not None else None,
+                "limits": dict(limits) if limits is not None else None,
             }
         )
         tid = team_id or (None if session_id else self._c._team_or_none())
         if tid:
             body["teamId"] = tid
         res: Run = self._c._send(Request("POST", "/runs", body=body))
+        return res
+
+    def task(
+        self,
+        task: str,
+        *,
+        model: RunModel,
+        session_id: Optional[str] = None,
+        capsule: Optional[Mapping[str, Any]] = None,
+        limits: Optional[RunLimits] = None,
+        keep: Optional[bool] = None,
+        label: Optional[str] = None,
+        team_id: Optional[str] = None,
+        env: Optional[Mapping[str, str]] = None,
+        files: Optional[Sequence[TaskFile]] = None,
+        files_dir: Optional[str] = None,
+    ) -> Run:
+        """Start a task: a model does the job on the capsule (``session_id``, or ``capsule`` to launch one, such as
+        ``{"templateId": "ubuntu-22.04-desktop"}``). ``model`` is the Capsulate model (``{"provider": "capsulate"}``,
+        paid in credits) or the team's own key by the name it is saved under (``{"provider": "anthropic",
+        "key": "ANTHROPIC_KEY"}`` or ``{"provider": "openai", "key": "OPENAI_KEY"}``; with an Anthropic key,
+        ``"agent": "claude-code"`` has Claude Code do it inside a Linux capsule).
+
+        ``env`` gives the task's variables: a new ``capsule`` gets them at launch (the server keeps their names, never
+        their values), a running one (``session_id``) as secret variables before the task starts. ``files``
+        (``[{"name": "invoices.csv", "content": b"..."}]``, at most 5 of 10 MiB each) are copied to the desktop
+        (``files_dir``, default ``/home/capsulate/Desktop``) of a running capsule before the model starts, and the
+        task's words name them; a capsule the run launches cannot take them yet, so launch it first."""
+        problem = check_task_extras(session_id, env, files)
+        if problem:
+            raise ValueError(f"runs.task: {problem}")
+        if env and capsule is not None:
+            capsule = {**capsule, "env": {**dict(capsule.get("env") or {}), **env}}
+        elif env and session_id:
+            self._c.capsules.attach(session_id).set_env(env, secret=True)
+        if files and session_id:
+            folder = (files_dir or TASK_FILES_DIR).rstrip("/")
+            box = self._c.capsules.attach(session_id)
+            for f in files:
+                box.write_file(f"{folder}/{f['name']}", f["content"])
+            task = task + task_files_line([f["name"] for f in files], folder)
+        return self.start(
+            task=task, model=model, session_id=session_id, capsule=capsule, limits=limits, keep=keep, label=label, team_id=team_id
+        )
+
+    def models(self, *, team_id: Optional[str] = None) -> RunModelOptions:
+        """Which models the team's tasks may run on now, and why the Capsulate model is not open when it is not."""
+        tid = team_id or self._c._team_or_none()
+        res: RunModelOptions = self._c._send(Request("GET", "/runs/models", query={"teamId": tid} if tid else None))
         return res
 
     def get(self, run_id: str, *, wait_ms: Optional[int] = None, after: Optional[int] = None) -> Run:
@@ -326,6 +397,10 @@ class Runs:
     def answer(self, run_id: str, values: Mapping[str, Any], note: Optional[str] = None) -> Run:
         """Answer the run's question with the values it asks for."""
         return self.continue_(run_id, values=values, note=note)
+
+    def reply(self, run_id: str, answer: str) -> Run:
+        """Answer a task's question (the model asked you something and waits)."""
+        return self.continue_(run_id, values={"answer": answer})
 
     def retry(self, run_id: str) -> Run:
         """Run the stuck step again (after fixing what made it fail)."""

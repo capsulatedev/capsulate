@@ -31,7 +31,7 @@ export { Catalog, Bundles, Templates } from "./resources/catalog.js";
 export { Teams, Billing, ApiKeys } from "./resources/account.js";
 export { Demos } from "./resources/demos.js";
 export { Skills } from "./resources/skills.js";
-export { Runs } from "./resources/runs.js";
+export { Runs, TASK_FILES_DIR, TASK_FILES_MAX, TASK_FILE_MAX_BYTES, checkTaskExtras, taskFilesLine } from "./resources/runs.js";
 export { Inbox } from "./resources/inbox.js";
 export { Lessons } from "./resources/lessons.js";
 export { Webhooks } from "./resources/webhooks.js";
